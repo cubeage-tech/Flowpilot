@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { apiUrl } from "../../config/api";
 
 interface AnalyticsTask {
   id: number;
@@ -20,7 +21,7 @@ interface StatCardProps {
   valueClass?: string;
 }
 
-const API_URL = "http://localhost:8080/api/pm/analytics/tasks";
+const API_URL = apiUrl("/api/pm/analytics/tasks");
 
 function StatCard({ label, value, valueClass }: StatCardProps) {
   return (

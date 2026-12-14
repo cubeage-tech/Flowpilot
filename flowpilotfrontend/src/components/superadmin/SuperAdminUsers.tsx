@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { API_BASE_URL } from "../../config/api";
 import {
   Pencil,
   Plus,
@@ -14,8 +15,6 @@ import {
 // ============================================================
 // API
 // ============================================================
-
-const API_BASE_URL = "http://localhost:8080";
 
 const USERS_API = `${API_BASE_URL}/api/superadmin/users`;
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, FileText, Settings } from 'lucide-react';
+import { apiUrl } from '../../config/api';
 
 interface SuperAdminDashboardProps {
   onNavigate?: (tab: string) => void;
@@ -43,7 +44,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         const token = localStorage.getItem('token');
 
         const response = await fetch(
-          'http://localhost:8080/api/superadmin/dashboard',
+          apiUrl('/api/superadmin/dashboard'),
           {
             method: 'GET',
             headers: {

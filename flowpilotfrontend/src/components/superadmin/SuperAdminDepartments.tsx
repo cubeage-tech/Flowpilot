@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiUrl } from '../../config/api';
 import {
   Settings,
   Package,
@@ -69,7 +70,7 @@ export const SuperAdminDepartments: React.FC = () => {
   const [deptToDelete, setDeptToDelete] = useState<Department | null>(null);
   const [deletingDept, setDeletingDept] = useState(false);
 
-  const API_BASE = 'http://localhost:8080/api/superadmin/departments';
+  const API_BASE = apiUrl('/api/superadmin/departments');
 
   const fetchDepartments = async () => {
     try {
@@ -82,8 +83,8 @@ export const SuperAdminDepartments: React.FC = () => {
 
       const [deptRes, projRes, usersRes] = await Promise.all([
         fetch(API_BASE, { headers }),
-        fetch('http://localhost:8080/api/pm/projects', { headers }),
-        fetch('http://localhost:8080/api/superadmin/users', { headers }),
+        fetch(apiUrl('/api/pm/projects'), { headers }),
+        fetch(apiUrl('/api/superadmin/users'), { headers }),
       ]);
 
       if (!deptRes.ok) throw new Error('Failed to fetch departments');

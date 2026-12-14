@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE_URL } from '../../config/api';
 import {
   UserPlus,
   Building2,
@@ -34,8 +35,6 @@ interface DashboardData {
 /* ============================================================
    API
 ============================================================ */
-
-const API_BASE_URL = 'http://localhost:8080';
 
 const DASHBOARD_API =
   `${API_BASE_URL}/api/admin/dashboard`;

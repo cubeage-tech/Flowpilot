@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { apiUrl } from "../../config/api";
 
 /* =========================================================
    TYPES
@@ -21,7 +22,7 @@ interface Project {
    API
 ========================================================= */
 
-const API_URL = "http://localhost:8080/api/pm/projects";
+const API_URL = apiUrl("/api/pm/projects");
 
 /* =========================================================
    BACKLOG

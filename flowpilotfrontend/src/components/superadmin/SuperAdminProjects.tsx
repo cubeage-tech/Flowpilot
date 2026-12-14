@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiUrl } from '../../config/api';
 
 interface Project {
   code: string;
@@ -147,7 +148,7 @@ export const SuperAdminProjects: React.FC = () => {
       const token = localStorage.getItem('token');
 
 const response = await fetch(
-  'http://localhost:8080/api/superadmin/projects',
+  apiUrl('/api/superadmin/projects'),
   {
     method: 'GET',
     headers: {

@@ -7,7 +7,9 @@
  * is a single line to change when the API stops living on localhost.
  */
 
-const BASE_URL = 'http://localhost:8080/api/scrummaster';
+import { apiUrl } from '../../config/api';
+
+const BASE_URL = apiUrl('/api/scrummaster');
 
 const authHeaders = (): HeadersInit => {
   const token = localStorage.getItem('token');
@@ -740,7 +742,7 @@ export const uploadAttachment = async (
   }
 
   const response = await fetch(
-    `http://localhost:8080/api/scrummaster/attachments/task/${taskId}`,
+    apiUrl(`/api/scrummaster/attachments/task/${taskId}`),
     {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -766,7 +768,7 @@ export const deleteAttachment = (attachmentId: number) =>
 
 /** Absolute URL for an attachment, since downloads leave the API client. */
 export const attachmentUrl = (attachment: Attachment): string =>
-  `http://localhost:8080${attachment.downloadUrl}`;
+  apiUrl(attachment.downloadUrl);
 
 /**
  * Recognises expected "no sprint yet" 404 responses across Scrum Master modules.

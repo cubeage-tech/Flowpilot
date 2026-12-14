@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { apiUrl } from "../../config/api";
 
 interface AdminProject {
   id: number;
@@ -27,7 +28,7 @@ const AdminProjects: React.FC = () => {
         const token = localStorage.getItem('token');
 
 const response = await fetch(
-  'http://localhost:8080/api/admin/projects',
+  apiUrl('/api/admin/projects'),
   {
     method: 'GET',
     headers: {

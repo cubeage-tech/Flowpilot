@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { apiUrl } from '../../config/api';
 import { Eye, RefreshCw, Search, FolderKanban, Zap, CheckCircle2, AlertTriangle, Users, Layers } from 'lucide-react';
 
 interface ProjectCard {
@@ -33,8 +34,8 @@ interface DashboardData {
   projects: ProjectCard[];
 }
 
-const DASHBOARD_API = 'http://localhost:8080/api/viewer/dashboard';
-const FALLBACK_PROJECTS_API = 'http://localhost:8080/api/pm/projects';
+const DASHBOARD_API = apiUrl('/api/viewer/dashboard');
+const FALLBACK_PROJECTS_API = apiUrl('/api/pm/projects');
 
 function getAuthToken(): string | null {
   const keys = ['token', 'accessToken', 'jwtToken', 'authToken'];

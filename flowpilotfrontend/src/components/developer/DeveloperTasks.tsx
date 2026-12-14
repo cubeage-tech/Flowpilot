@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { apiUrl } from "../../config/api";
 import {
   FiCheckCircle,
   FiClock,
@@ -40,7 +41,7 @@ export const DeveloperTasks: React.FC = () => {
       const token = localStorage.getItem("token");
 
       const response = await fetch(
-        "http://localhost:8080/api/developer/tasks",
+        apiUrl("/api/developer/tasks"),
         {
           method: "GET",
           headers: {

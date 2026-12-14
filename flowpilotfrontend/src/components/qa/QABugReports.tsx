@@ -3,6 +3,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { apiUrl } from "../../config/api";
 
 type BugReport = {
   id?: number;
@@ -73,14 +74,11 @@ type StoredUser = {
   email?: string;
 };
 
-const BUG_API_URL =
-  "http://localhost:8080/api/qa/bugs";
+const BUG_API_URL = apiUrl("/api/qa/bugs");
 
-const PROJECT_API_URL =
-  "http://localhost:8080/api/pm/projects";
+const PROJECT_API_URL = apiUrl("/api/pm/projects");
 
-const SUPERADMIN_USERS_URL =
-  "http://localhost:8080/api/superadmin/users";
+const SUPERADMIN_USERS_URL = apiUrl("/api/superadmin/users");
 
 const emptyForm: BugForm = {
   bugId: "",

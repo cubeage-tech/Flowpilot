@@ -4,6 +4,7 @@ import {
   useState,
 } from "react";
 import axios from "axios";
+import { apiUrl } from "../../config/api";
 
 interface TestCase {
   id: number;
@@ -47,11 +48,9 @@ interface StoredUser {
   email?: string;
 }
 
-const TEST_CASE_API =
-  "http://localhost:8080/api/qa/test-cases";
+const TEST_CASE_API = apiUrl("/api/qa/test-cases");
 
-const BUG_API =
-  "http://localhost:8080/api/qa/bugs";
+const BUG_API = apiUrl("/api/qa/bugs");
 
 /* =========================================================
    NORMALIZE

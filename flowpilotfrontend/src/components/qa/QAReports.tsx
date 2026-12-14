@@ -1,6 +1,7 @@
 import React, {
   useState,
 } from "react";
+import { apiUrl } from "../../config/api";
 
 import {
   ClipboardList,
@@ -71,11 +72,9 @@ interface StoredUser {
    API
 ========================================================= */
 
-const TEST_API =
-  "http://localhost:8080/api/qa/test-cases";
+const TEST_API = apiUrl("/api/qa/test-cases");
 
-const BUG_API =
-  "http://localhost:8080/api/qa/bugs";
+const BUG_API = apiUrl("/api/qa/bugs");
 
 /* =========================================================
    NORMALIZE

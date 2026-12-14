@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiUrl } from '../../config/api';
 import {
   Plus,
   ChevronDown,
@@ -56,7 +57,7 @@ interface DepartmentFormErrors {
    API
 ============================================================ */
 
-const API_BASE_URL = 'http://localhost:8080/api/admin';
+const API_BASE_URL = apiUrl('/api/admin');
 
 /* ============================================================
    DEPARTMENT COLORS

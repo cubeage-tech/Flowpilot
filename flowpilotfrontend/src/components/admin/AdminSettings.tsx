@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiUrl } from '../../config/api';
 
 import {
   Settings,
@@ -45,7 +46,7 @@ interface AdminSettingsData {
   allowProfileChanges: boolean;
 }
 
-const API_URL = 'http://localhost:8080/api/admin/settings';
+const API_URL = apiUrl('/api/admin/settings');
 
 export const AdminSettings: React.FC = () => {
   const [saved, setSaved] = useState(false);

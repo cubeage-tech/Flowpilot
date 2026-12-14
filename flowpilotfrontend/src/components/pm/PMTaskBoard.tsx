@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { apiUrl } from "../../config/api";
 
 /* =========================================================
    TYPES
@@ -92,11 +93,9 @@ interface ScrumBoardResponse {
    API
 ========================================================= */
 
-const BOARD_API_URL =
-  "http://localhost:8080/api/scrummaster/board";
+const BOARD_API_URL = apiUrl("/api/scrummaster/board");
 
-const PROJECTS_API_URL =
-  "http://localhost:8080/api/pm/projects";
+const PROJECTS_API_URL = apiUrl("/api/pm/projects");
 
 /* =========================================================
    AUTH

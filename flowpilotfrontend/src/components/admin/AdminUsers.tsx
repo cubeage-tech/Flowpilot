@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { apiUrl } from '../../config/api';
 import {
   Users,
   Pencil,
@@ -76,7 +77,7 @@ const DESIGNATION_OPTIONS = [
   'Viewer',
 ];
 
-const API_BASE_URL = 'http://localhost:8080/api/admin/users';
+const API_BASE_URL = apiUrl('/api/admin/users');
 
 const initialAddForm: AddEmployeeForm = {
   name: '',
@@ -290,7 +291,7 @@ export const AdminUsers: React.FC = () => {
 
       if (!response.ok && response.status === 404) {
         // Fallback to superadmin endpoint if admin post not yet picked up
-        response = await fetch('http://localhost:8080/api/superadmin/users', {
+        response = await fetch(apiUrl('/api/superadmin/users'), {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${token}`,

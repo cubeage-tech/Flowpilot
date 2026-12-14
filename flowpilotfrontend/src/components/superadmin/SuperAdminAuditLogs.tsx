@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
+import { apiUrl } from '../../config/api';
 
 type FilterType =
   | 'All'
@@ -20,7 +21,7 @@ interface AuditLog {
   day: string;
 }
 
-const API_URL = 'http://localhost:8080/api/superadmin/audit-logs';
+const API_URL = apiUrl('/api/superadmin/audit-logs');
 
 const filters: FilterType[] = [
   'All',
