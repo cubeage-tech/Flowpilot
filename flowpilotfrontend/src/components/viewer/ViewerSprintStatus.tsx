@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { apiUrl } from '../../config/api';
 import { RefreshCw, Search, Layers, CheckCircle2, Clock, Zap, AlertTriangle, Calendar } from 'lucide-react';
 
 interface SprintItem {
@@ -33,7 +34,7 @@ interface SprintStatusOverview {
   sprints: SprintItem[];
 }
 
-const API_URL = 'http://localhost:8080/api/viewer/sprint-status';
+const API_URL = apiUrl('/api/viewer/sprint-status');
 
 function getAuthToken(): string | null {
   const keys = ['token', 'accessToken', 'jwtToken', 'authToken'];

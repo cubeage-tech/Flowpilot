@@ -5,6 +5,7 @@ import React, {
 } from "react";
 
 import axios from "axios";
+import { apiUrl } from "../../config/api";
 
 interface TestCase {
   id: number;
@@ -32,8 +33,7 @@ interface StoredUser {
   email?: string;
 }
 
-const API_URL =
-  "http://localhost:8080/api/qa/test-cases";
+const API_URL = apiUrl("/api/qa/test-cases");
 
 const normalize = (
   value: unknown

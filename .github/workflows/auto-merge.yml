@@ -26,10 +26,15 @@ jobs:
 
       - name: Merge dev branch
         run: |
-          TARGET_BRANCH="develop"
-          
           # Fetch all branches explicitly
           git fetch origin "+refs/heads/*:refs/remotes/origin/*"
+
+          # Use develop when it exists (team fork); fall back to main (company repo)
+          if git show-ref --verify --quiet refs/remotes/origin/develop; then
+            TARGET_BRANCH="develop"
+          else
+            TARGET_BRANCH="main"
+          fi
 
           # Switch to target branch or create it locally tracking origin
           git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"

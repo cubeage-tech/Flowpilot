@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { apiUrl } from "../../config/api";
 
 const colorThemes = {
   teal: {
@@ -60,7 +61,7 @@ interface TeamMember {
   theme: ThemeKey;
 }
 
-const API_URL = "http://localhost:8080/api/pm/analytics/tasks";
+const API_URL = apiUrl("/api/pm/analytics/tasks");
 
 function getInitials(name: string) {
   if (!name) return "U";

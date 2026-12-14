@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { apiUrl } from '../../config/api';
 import { LayoutGrid, Bell, Search, LogOut, User, Settings, HelpCircle, Power, Menu, X, Key, CheckCircle2, Lock, Mail, Phone, Moon, Sun, Monitor, Send, Check } from 'lucide-react';
 
 export interface NavItem {
@@ -117,7 +118,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setChangePassLoading(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('jwt') || localStorage.getItem('accessToken');
-      const response = await fetch('http://localhost:8080/api/auth/change-password', {
+      const response = await fetch(apiUrl('/api/auth/change-password'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

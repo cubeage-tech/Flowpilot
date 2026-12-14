@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { apiUrl } from "../../config/api";
 
 interface TimeEntry {
   id: number;
@@ -7,7 +8,7 @@ interface TimeEntry {
   hours: number;
   notes: string;
 }
-const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:8080"}/api/developer/time-logs`;
+const API_URL = apiUrl("/api/developer/time-logs");
 
 interface BackendTimeEntry {
   id: number;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiUrl } from '../../config/api';
 import {
   Eye,
   X,
@@ -82,7 +83,7 @@ interface ReportDto {
   };
 }
 
-const REPORTS_API = 'http://localhost:8080/api/viewer/reports';
+const REPORTS_API = apiUrl('/api/viewer/reports');
 
 function getAuthToken(): string | null {
   const keys = ['token', 'accessToken', 'jwtToken', 'authToken'];

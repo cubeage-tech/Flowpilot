@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { apiUrl } from "../../config/api";
 
 /* =========================================================
    TYPES
@@ -47,11 +48,9 @@ export interface Project {
    API
 ========================================================= */
 
-const API_URL =
-  "http://localhost:8080/api/pm/projects";
+const API_URL = apiUrl("/api/pm/projects");
 
-const SUPERADMIN_USERS_URL =
-  "http://localhost:8080/api/superadmin/users";
+const SUPERADMIN_USERS_URL = apiUrl("/api/superadmin/users");
 
 /* =========================================================
    AUTH TOKEN

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { apiUrl } from "../../config/api";
 import {
   Bug,
   Send,
@@ -48,9 +49,7 @@ interface Mention {
   replies?: BugReply[];
 }
 
-const API_URL = `${
-  import.meta.env.VITE_API_URL || "http://localhost:8080"
-}/api/developer/mentions`;
+const API_URL = apiUrl("/api/developer/mentions");
 
 export const DeveloperMentions: React.FC = () => {
   const [mentions, setMentions] = useState<Mention[]>([]);
@@ -154,7 +153,7 @@ export const DeveloperMentions: React.FC = () => {
 
       if (!response.ok) {
         // Fallback to qa bug reply endpoint
-        await fetch(`http://localhost:8080/api/qa/bugs/${mentionId}/replies`, {
+        await fetch(apiUrl(`/api/qa/bugs/${mentionId}/replies`), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
