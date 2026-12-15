@@ -10,5 +10,7 @@ public interface SuperAdminUserRepository
 
     Optional<SuperAdminUser> findByEmail(String email);
 
+    Optional<SuperAdminUser> findByEmailIgnoreCase(String email);
+
     boolean existsByEmail(String email);
 }

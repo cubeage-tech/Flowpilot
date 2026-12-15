@@ -22,8 +22,14 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
 
     public LoginResponseDto login(LoginRequestDto request) {
+        if (request == null || request.getEmail() == null || request.getEmail().isBlank()
+                || request.getPassword() == null) {
+            throw new BadCredentialsException("Invalid email or password");
+        }
 
-        var user = userRepository.findByEmail(request.getEmail())
+        String email = request.getEmail().trim();
+
+        var user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() ->
                         new BadCredentialsException(
                                 "Invalid email or password"
@@ -56,7 +62,7 @@ public class AuthService {
         /*
          * Update last login for users managed by Super Admin.
          */
-        superAdminUserRepository.findByEmail(user.getEmail())
+        superAdminUserRepository.findByEmailIgnoreCase(user.getEmail())
                 .ifPresent(superAdminUser -> {
 
                     superAdminUser.setLastLogin(
@@ -101,7 +107,7 @@ public class AuthService {
             throw new IllegalArgumentException("New password must be at least 6 characters.");
         }
 
-        var user = userRepository.findByEmail(email.trim())
+        var user = userRepository.findByEmailIgnoreCase(email.trim())
                 .orElseThrow(() -> new BadCredentialsException("User account not found."));
 
         if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
@@ -113,7 +119,7 @@ public class AuthService {
         userRepository.save(user);
 
         // Also synchronize in superadmin_users if present
-        superAdminUserRepository.findByEmail(email.trim()).ifPresent(saUser -> {
+        superAdminUserRepository.findByEmailIgnoreCase(email.trim()).ifPresent(saUser -> {
             saUser.setPassword(encoded);
             superAdminUserRepository.save(saUser);
         });
@@ -123,9 +129,14 @@ public class AuthService {
         if (role == null) {
             return "";
         }
-        return role.trim()
+        String normalized = role.trim()
                 .toUpperCase()
                 .replace(" ", "_")
                 .replace("-", "_");
+        return switch (normalized) {
+            case "ADMINISTRATOR" -> "ADMIN";
+            case "SUPER_ADMINISTRATOR" -> "SUPER_ADMIN";
+            default -> normalized;
+        };
     }
 }

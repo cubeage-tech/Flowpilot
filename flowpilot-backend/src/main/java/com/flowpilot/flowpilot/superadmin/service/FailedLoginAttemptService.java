@@ -13,22 +13,37 @@ public class FailedLoginAttemptService {
 
     @SuppressWarnings("null")
     public int recordFailedAttempt(String email) {
+        String key = normalizeKey(email);
+        if (key.isEmpty()) {
+            return 0;
+        }
         return failedAttempts.merge(
-                email,
+                key,
                 1,
                 Integer::sum
         );
     }
 
     public void resetAttempts(String email) {
-        failedAttempts.remove(email);
+        String key = normalizeKey(email);
+        if (!key.isEmpty()) {
+            failedAttempts.remove(key);
+        }
     }
 
     public int getAttempts(String email) {
-        return failedAttempts.getOrDefault(email, 0);
+        String key = normalizeKey(email);
+        return key.isEmpty() ? 0 : failedAttempts.getOrDefault(key, 0);
     }
 
     public void resetAfterAlert(String email) {
-        failedAttempts.remove(email);
+        String key = normalizeKey(email);
+        if (!key.isEmpty()) {
+            failedAttempts.remove(key);
+        }
+    }
+
+    private String normalizeKey(String email) {
+        return email == null ? "" : email.trim().toLowerCase();
     }
 }
