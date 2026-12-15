@@ -1584,9 +1584,29 @@ export const AdminDepartments: React.FC = () => {
           true
         );
 
-        // Fetch real system users from backend users table
-        const usersRes =
-          await fetch(
+        // Fetch saved department members first
+        const membersRes = await fetch(
+          `${API_BASE_URL}/departments/${department.id}/members`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+          }
+        );
+
+        if (!membersRes.ok) {
+          throw new Error(
+            'Failed to fetch department members.'
+          );
+        }
+
+        let resolvedMembers: Member[] = await membersRes.json();
+
+        // Fallback to matching users by department name only if no explicit members are saved
+        if (resolvedMembers.length === 0) {
+          const usersRes = await fetch(
             `${API_BASE_URL}/users`,
             {
               method: 'GET',
@@ -1597,38 +1617,35 @@ export const AdminDepartments: React.FC = () => {
             }
           );
 
-        if (!usersRes.ok) {
-          throw new Error(
-            'Failed to fetch department members.'
-          );
+          if (usersRes.ok) {
+            const allUsers: BackendUser[] = await usersRes.json();
+            const deptName = department.name.trim().toLowerCase();
+
+            resolvedMembers = allUsers
+              .filter((u) => {
+                if (!u.department || !u.department.trim()) return false;
+                const uDept = u.department.trim().toLowerCase();
+                return (
+                  uDept === deptName ||
+                  (deptName.includes('quality') && uDept.includes('quality'))
+                );
+              })
+              .map((u) => ({
+                id: u.employeeId,
+                fullName: u.name,
+                email: u.email,
+                employeeId: String(u.employeeId),
+                designation: u.designation || u.role || 'Member',
+              }));
+          }
         }
-
-        const allUsers: BackendUser[] = await usersRes.json();
-        const deptName = department.name.trim().toLowerCase();
-
-        const filteredMembers: Member[] = allUsers
-          .filter((u) => {
-            if (!u.department || !u.department.trim()) return false;
-            const uDept = u.department.trim().toLowerCase();
-            return (
-              uDept === deptName ||
-              (deptName.includes('quality') && uDept.includes('quality'))
-            );
-          })
-          .map((u) => ({
-            id: u.employeeId,
-            fullName: u.name,
-            email: u.email,
-            employeeId: String(u.employeeId),
-            designation: u.designation || u.role || 'Member',
-          }));
 
         setDepartmentMembers(
           (previous) => ({
             ...previous,
 
             [department.id]:
-              filteredMembers,
+              resolvedMembers,
           })
         );
 
@@ -1641,7 +1658,7 @@ export const AdminDepartments: React.FC = () => {
                   ? {
                       ...item,
                       members:
-                        filteredMembers.length,
+                        resolvedMembers.length,
                     }
                   : item
             )
@@ -1653,7 +1670,7 @@ export const AdminDepartments: React.FC = () => {
               ? {
                   ...previous,
                   members:
-                    filteredMembers.length,
+                    resolvedMembers.length,
                 }
               : previous
         );
