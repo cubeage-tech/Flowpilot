@@ -29,7 +29,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumTaskService;
  */
 @RestController
 @RequestMapping("/api/scrummaster/tasks")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumTaskController {
 
     private final ScrumTaskService taskService;

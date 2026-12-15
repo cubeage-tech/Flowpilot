@@ -27,7 +27,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumRetrospectiveService;
  */
 @RestController
 @RequestMapping("/api/scrummaster/retrospective")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumRetrospectiveController {
 
     private final ScrumRetrospectiveService retrospectiveService;

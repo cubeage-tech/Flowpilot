@@ -12,7 +12,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/scrummaster/requirements")
 @RequiredArgsConstructor
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
+@CrossOrigin(originPatterns = "*")
 public class ScrumRequirementDocController {
 
     private final ScrumRequirementDocService docService;

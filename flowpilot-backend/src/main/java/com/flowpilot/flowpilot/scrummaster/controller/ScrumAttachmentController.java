@@ -26,7 +26,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumAttachmentService;
 
 @RestController
 @RequestMapping("/api/scrummaster/attachments")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumAttachmentController {
 
     private final ScrumAttachmentService service;

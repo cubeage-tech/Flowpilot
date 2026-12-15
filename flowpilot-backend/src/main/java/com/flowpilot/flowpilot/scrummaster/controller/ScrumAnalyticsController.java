@@ -12,7 +12,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumAnalyticsService;
 
 @RestController
 @RequestMapping("/api/scrummaster/analytics")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumAnalyticsController {
 
     private final ScrumAnalyticsService service;

@@ -25,7 +25,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumBoardService;
  */
 @RestController
 @RequestMapping("/api/scrummaster/board")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumBoardController {
 
     private final ScrumBoardService boardService;

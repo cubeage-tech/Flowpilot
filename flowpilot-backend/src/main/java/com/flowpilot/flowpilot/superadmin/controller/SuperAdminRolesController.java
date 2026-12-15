@@ -13,12 +13,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/superadmin/roles")
 @RequiredArgsConstructor
-@CrossOrigin(
-        origins = {
-                "http://localhost:5173",
-                "http://localhost:3000"
-        }
-)
+@CrossOrigin(originPatterns = "*")
 public class SuperAdminRolesController {
 
     private final SuperAdminRolesService rolesService;

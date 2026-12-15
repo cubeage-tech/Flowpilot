@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/developer/sprint-board")
 @RequiredArgsConstructor
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
+@CrossOrigin(originPatterns = "*")
 public class DeveloperSprintBoardController {
 
     private final DeveloperSprintBoardService developerSprintBoardService;

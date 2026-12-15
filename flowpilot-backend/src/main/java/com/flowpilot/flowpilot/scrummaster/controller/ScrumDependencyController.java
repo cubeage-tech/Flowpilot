@@ -19,7 +19,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumDependencyService;
 /** Task dependencies (SRS Module 4: "Dependencies"). */
 @RestController
 @RequestMapping("/api/scrummaster/dependencies")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumDependencyController {
 
     private final ScrumDependencyService service;

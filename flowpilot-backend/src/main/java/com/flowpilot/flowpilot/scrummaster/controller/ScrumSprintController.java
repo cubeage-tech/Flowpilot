@@ -30,7 +30,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumSprintService;
  */
 @RestController
 @RequestMapping("/api/scrummaster/sprints")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumSprintController {
 
     private final ScrumSprintService sprintService;

@@ -28,7 +28,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumStandupService;
  */
 @RestController
 @RequestMapping("/api/scrummaster/standups")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumStandupController {
 
     private final ScrumStandupService standupService;

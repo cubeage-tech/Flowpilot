@@ -2463,6 +2463,7 @@ export const AdminDepartments: React.FC = () => {
               <div>
 
                 <label
+                  htmlFor="department-name"
                   className="
                     mb-1.5
                     block
@@ -2475,6 +2476,7 @@ export const AdminDepartments: React.FC = () => {
                 </label>
 
                 <input
+                  id="department-name"
                   type="text"
                   value={
                     departmentName
@@ -2527,6 +2529,7 @@ export const AdminDepartments: React.FC = () => {
               <div className="relative">
 
                 <label
+                  htmlFor="department-head"
                   className="
                     mb-1.5
                     block
@@ -2539,6 +2542,7 @@ export const AdminDepartments: React.FC = () => {
                 </label>
 
                 <button
+                  id="department-head"
                   type="button"
                   onClick={() => {
                     setShowHeadDropdown(
@@ -2748,6 +2752,7 @@ export const AdminDepartments: React.FC = () => {
                 <div className="relative">
 
                   <label
+                    htmlFor="department-members"
                     className="
                       mb-1.5
                       block
@@ -2823,6 +2828,7 @@ export const AdminDepartments: React.FC = () => {
                   {/* DROPDOWN BUTTON */}
 
                   <button
+                    id="department-members"
                     type="button"
                     onClick={
                       handleOpenUserDropdown
@@ -2904,7 +2910,9 @@ export const AdminDepartments: React.FC = () => {
                       {/* SEARCH BAR FOR EMPLOYEES */}
                       <div className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50 p-2">
                         <input
+                          id="department-member-search"
                           type="text"
+                          aria-label="Search employees by name, role, or email"
                           placeholder="Search employees by name, role, email..."
                           value={memberSearchTerm}
                           onChange={(e) => setMemberSearchTerm(e.target.value)}
@@ -3220,6 +3228,7 @@ export const AdminDepartments: React.FC = () => {
               <div>
 
                 <label
+                  htmlFor="department-progress"
                   className="
                     mb-1.5
                     block
@@ -3232,6 +3241,7 @@ export const AdminDepartments: React.FC = () => {
                 </label>
 
                 <input
+                  id="department-progress"
                   type="number"
                   min="0"
                   max="100"
@@ -3712,7 +3722,9 @@ export const AdminDepartments: React.FC = () => {
                       </p>
 
                       <input
+                        id="add-member-search"
                         type="text"
+                        aria-label="Search employee by name or email"
                         placeholder="Search employee by name, email..."
                         value={memberChecklistSearch}
                         onChange={(e) => setMemberChecklistSearch(e.target.value)}

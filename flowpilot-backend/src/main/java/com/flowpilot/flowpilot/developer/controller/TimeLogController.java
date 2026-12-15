@@ -14,7 +14,7 @@ import com.flowpilot.flowpilot.developer.service.TimeLogService;
 
 @RestController
 @RequestMapping("/api/developer/time-logs")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class TimeLogController {
 
     private final TimeLogService timeLogService;

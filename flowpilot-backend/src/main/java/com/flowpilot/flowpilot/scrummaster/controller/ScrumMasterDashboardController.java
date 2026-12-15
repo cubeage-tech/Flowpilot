@@ -12,7 +12,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumMasterDashboardService;
 
 @RestController
 @RequestMapping("/api/scrummaster/dashboard")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumMasterDashboardController {
 
     private final ScrumMasterDashboardService service;

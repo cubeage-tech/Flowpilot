@@ -10,7 +10,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/superadmin/projects")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class SuperAdminProjectsController {
 
     private final SuperAdminProjectsService projectService;

@@ -14,7 +14,7 @@ import com.flowpilot.flowpilot.pm.service.PMSprintPlanningService;
 
 @RestController
 @RequestMapping("/api/pm/sprints")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class PMSprintPlanningController {
 
     private final PMSprintPlanningService sprintService;

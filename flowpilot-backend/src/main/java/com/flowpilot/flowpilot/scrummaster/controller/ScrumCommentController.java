@@ -20,7 +20,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumCommentService;
 
 @RestController
 @RequestMapping("/api/scrummaster/comments")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumCommentController {
 
     private final ScrumCommentService service;

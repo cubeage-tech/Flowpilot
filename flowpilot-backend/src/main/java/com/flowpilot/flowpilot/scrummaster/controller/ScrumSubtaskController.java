@@ -21,7 +21,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumSubtaskService;
 
 @RestController
 @RequestMapping("/api/scrummaster/subtasks")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumSubtaskController {
 
     private final ScrumSubtaskService subtaskService;

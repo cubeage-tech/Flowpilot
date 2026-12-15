@@ -15,7 +15,7 @@ import com.flowpilot.flowpilot.scrummaster.service.ScrumProjectService;
 /** Read-only project lookup for attaching sprints to real project work. */
 @RestController
 @RequestMapping("/api/scrummaster/projects")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumProjectController {
 
     private final ScrumProjectService service;

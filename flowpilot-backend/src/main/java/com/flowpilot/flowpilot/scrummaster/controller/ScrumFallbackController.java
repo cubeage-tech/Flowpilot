@@ -22,7 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * more specific mapping, so every real endpoint still wins over this one.
  */
 @RestController
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(originPatterns = "*")
 public class ScrumFallbackController {
 
     @RequestMapping(
