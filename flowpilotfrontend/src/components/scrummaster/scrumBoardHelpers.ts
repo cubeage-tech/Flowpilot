@@ -190,3 +190,24 @@ export function saveCustomCardColumnMap(map: Record<number, string>): void {
   }
 }
 
+const CARD_WORK_TYPE_MAP_KEY = 'scrum.board.cardWorkTypeMap';
+
+export function loadCardWorkTypeMap(): Record<number, string> {
+  try {
+    const raw = window.localStorage.getItem(CARD_WORK_TYPE_MAP_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Record<number, string>;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCardWorkTypeMap(map: Record<number, string>): void {
+  try {
+    window.localStorage.setItem(CARD_WORK_TYPE_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+

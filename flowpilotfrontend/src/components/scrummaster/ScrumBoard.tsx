@@ -36,11 +36,13 @@ import {
   DEFAULT_BOARD_COLUMNS,
   WORK_TYPE_CARD_ACCENT,
   loadBoardColumnsConfig,
+  loadCardWorkTypeMap,
   loadCustomCardColumnMap,
   loadPinnedViews,
   loadWorkTypes,
   resolveWorkType,
   saveBoardColumnsConfig,
+  saveCardWorkTypeMap,
   saveCustomCardColumnMap,
   savePinnedViews,
   saveWorkTypes,
@@ -294,6 +296,9 @@ export const ScrumBoard: React.FC = () => {
   const [cardColumnMap, setCardColumnMap] = useState<Record<number, string>>(() =>
     loadCustomCardColumnMap()
   );
+  const [cardWorkTypeMap, setCardWorkTypeMap] = useState<Record<number, string>>(() =>
+    loadCardWorkTypeMap()
+  );
   const [dragColumnId, setDragColumnId] = useState<string | null>(null);
   const [columnDropTargetId, setColumnDropTargetId] = useState<string | null>(null);
   const [addingColumn, setAddingColumn] = useState(false);
@@ -451,7 +456,11 @@ export const ScrumBoard: React.FC = () => {
       }
 
       const visibleCards = workTypeFilter
-        ? rawCards.filter((c) => (c.workType ?? 'TASK').toUpperCase() === workTypeFilter.toUpperCase())
+        ? rawCards.filter(
+            (c) =>
+              (cardWorkTypeMap[c.id] ?? c.workType ?? 'TASK').toUpperCase() ===
+              workTypeFilter.toUpperCase()
+          )
         : rawCards;
 
       const wipLimit = cfg.custom
@@ -472,7 +481,7 @@ export const ScrumBoard: React.FC = () => {
         cards: visibleCards,
       };
     });
-  }, [board, columnConfigs, cardColumnMap, customLabels, customWipLimits, workTypeFilter]);
+  }, [board, columnConfigs, cardColumnMap, cardWorkTypeMap, customLabels, customWipLimits, workTypeFilter]);
 
   /** Every card on the board, for the dependency picker in the detail panel. */
   const allCards = useMemo(
@@ -540,6 +549,11 @@ export const ScrumBoard: React.FC = () => {
         assigneeId: payload.assigneeId,
         sprintId: activeSprintId ?? null,
       });
+      if (payload.workType) {
+        const nextMap = { ...cardWorkTypeMap, [created.id]: payload.workType };
+        setCardWorkTypeMap(nextMap);
+        saveCardWorkTypeMap(nextMap);
+      }
       setInlineCreateStatus(null);
       setNotice(`${created.taskKey} created`);
       await load();
@@ -659,8 +673,14 @@ export const ScrumBoard: React.FC = () => {
   const handleClone = (card: Card) =>
     runOnCard(card.id, () => cloneTask(card.id), `${card.taskKey} cloned`);
 
-  const handleQuickUpdateCard = (card: Card, patch: TaskInput, message: string) =>
-    runOnCard(card.id, () => updateTask(card.id, patch), message);
+  const handleQuickUpdateCard = (card: Card, patch: TaskInput, message: string) => {
+    if (patch.workType) {
+      const nextMap = { ...cardWorkTypeMap, [card.id]: patch.workType };
+      setCardWorkTypeMap(nextMap);
+      saveCardWorkTypeMap(nextMap);
+    }
+    return runOnCard(card.id, () => updateTask(card.id, patch), message);
+  };
 
   const handleDelete = async (card: Card) => {
     if (!window.confirm(`Delete ${card.taskKey} — ${card.title}? This cannot be undone.`)) {
@@ -1642,7 +1662,7 @@ export const ScrumBoard: React.FC = () => {
                           {laneCards.map((card) => (
                             <BoardCard
                               key={card.id}
-                              card={card}
+                              card={{ ...card, workType: cardWorkTypeMap[card.id] ?? card.workType }}
                               workTypes={workTypes}
                               members={board.members}
                               siblings={allCards}
@@ -1870,7 +1890,7 @@ export const ScrumBoard: React.FC = () => {
                       {column.cards.map((card) => (
                         <BoardCard
                           key={card.id}
-                          card={card}
+                          card={{ ...card, workType: cardWorkTypeMap[card.id] ?? card.workType }}
                           workTypes={workTypes}
                           members={board.members}
                           siblings={allCards}
