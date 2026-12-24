@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   LayoutGrid,
   Users,
@@ -10,28 +10,31 @@ import {
 } from 'lucide-react';
 
 import { DashboardLayout } from '../common/DashboardLayout';
-import { SuperAdminDashboard } from './SuperAdminDashboard';
-import SuperAdminUsers from './SuperAdminUsers';
-import SuperAdminAuditLogs from './SuperAdminAuditLogs';
-import SuperAdminSettings from './SuperAdminSettings';
-import * as SuperAdminDepartmentsModule from './SuperAdminDepartments';
-import * as SuperAdminRolesModule from './SuperAdminRoles';
-import * as SuperAdminProjectsModule from './SuperAdminProjects';
+import { TabLoadingFallback } from '../common/TabLoadingFallback';
+import { clearAuthStorage, getAuthToken } from '../../utils/auth';
+import { apiUrl } from '../../config/api';
 
-const SuperAdminDepartments =
-  (SuperAdminDepartmentsModule as any).default ??
-  (SuperAdminDepartmentsModule as any).SuperAdminDepartments;
-
-const SuperAdminRoles =
-  (SuperAdminRolesModule as any).default ??
-  (SuperAdminRolesModule as any).SuperAdminRoles;
-
-const SuperAdminProjects =
-  (SuperAdminProjectsModule as any).default ??
-  (SuperAdminProjectsModule as any).SuperAdminProjects;
-
-// Get logged-in user's name from localStorage
-const loggedInName = localStorage.getItem('name') || 'User';
+const SuperAdminDashboard = lazy(() =>
+  import('./SuperAdminDashboard').then((m) => ({ default: m.SuperAdminDashboard }))
+);
+const SuperAdminUsers = lazy(() => import('./SuperAdminUsers'));
+const SuperAdminAuditLogs = lazy(() => import('./SuperAdminAuditLogs'));
+const SuperAdminSettings = lazy(() => import('./SuperAdminSettings'));
+const SuperAdminDepartments = lazy(() =>
+  import('./SuperAdminDepartments').then((m) => ({
+    default: (m as any).default ?? (m as any).SuperAdminDepartments,
+  }))
+);
+const SuperAdminRoles = lazy(() =>
+  import('./SuperAdminRoles').then((m) => ({
+    default: (m as any).default ?? (m as any).SuperAdminRoles,
+  }))
+);
+const SuperAdminProjects = lazy(() =>
+  import('./SuperAdminProjects').then((m) => ({
+    default: (m as any).default ?? (m as any).SuperAdminProjects,
+  }))
+);
 
 // Generate initials from logged-in user's name
 const getInitials = (name: string) => {
@@ -42,17 +45,6 @@ const getInitials = (name: string) => {
   }
 
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-};
-
-const loggedInAvatar = getInitials(loggedInName);
-
-const roleConfig = {
-  label: 'SUPER ADMINISTRATOR',
-  color: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
-  name: loggedInName,
-  dept: 'Leadership',
-  avatar: loggedInAvatar,
-  avatarBg: 'bg-rose-500',
 };
 
 const navItems = [
@@ -135,9 +127,8 @@ const notifications = [
   },
 ];
 
-const profileConfig = {
-  name: loggedInName,
-  email: 'ra.kumar@ipmt.com',
+const baseProfileConfig = {
+  email: 'superadmin@flowpilot.com',
   roleLabel: 'Super Administrator',
   roleBadgeColor: 'bg-rose-100 text-rose-600',
 };
@@ -146,23 +137,40 @@ const profileConfig = {
 // SESSION SETTINGS
 // ============================================================
 
-const SUPERADMIN_SETTINGS_KEY =
-  'flowpilot_superadmin_settings';
-
 interface SuperAdminSettingsData {
   automaticSessionTimeout: boolean;
   sessionTimeout: string;
+  sessionTimeoutMinutes?: number;
 }
 
 const DEFAULT_SESSION_SETTINGS: SuperAdminSettingsData = {
   automaticSessionTimeout: true,
   sessionTimeout: '30',
+  sessionTimeoutMinutes: 30,
 };
 
 export const SuperAdminLayout: React.FC<Props> = ({
   onLogout,
 }) => {
   const [activeTab, setActiveTab] = useState('Overview');
+  const loggedInName = localStorage.getItem('name') || 'User';
+  const loggedInEmail = localStorage.getItem('email') || baseProfileConfig.email;
+  const loggedInAvatar = getInitials(loggedInName);
+
+  const roleConfig = {
+    label: 'SUPER ADMINISTRATOR',
+    color: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
+    name: loggedInName,
+    dept: 'Leadership',
+    avatar: loggedInAvatar,
+    avatarBg: 'bg-rose-500',
+  };
+
+  const profileConfig = {
+    ...baseProfileConfig,
+    name: loggedInName,
+    email: loggedInEmail,
+  };
 
   // ============================================================
   // AUTOMATIC FIXED SESSION TIMEOUT
@@ -176,13 +184,7 @@ export const SuperAdminLayout: React.FC<Props> = ({
     // ----------------------------------------------------------
 
     const logoutSuperAdmin = () => {
-      console.log(
-        'Super Admin session timeout reached. Logging out...'
-      );
-
-      localStorage.removeItem('token');
-      localStorage.removeItem('role');
-      localStorage.removeItem('name');
+      clearAuthStorage();
 
       if (onLogout) {
         onLogout();
@@ -191,117 +193,67 @@ export const SuperAdminLayout: React.FC<Props> = ({
       }
     };
 
-    // ----------------------------------------------------------
-    // START TIMER
-    // ----------------------------------------------------------
-
-    const startTimer = () => {
-      // Clear previous timer first
+    const scheduleFromSettings = (settings: SuperAdminSettingsData) => {
       if (timeoutId) {
         clearTimeout(timeoutId);
         timeoutId = null;
       }
 
-      try {
-        const storedSettings =
-          localStorage.getItem(
-            SUPERADMIN_SETTINGS_KEY
-          );
-
-        let settings: SuperAdminSettingsData =
-          DEFAULT_SESSION_SETTINGS;
-
-        if (storedSettings) {
-          const parsedSettings = JSON.parse(
-            storedSettings
-          );
-
-          settings = {
-            automaticSessionTimeout:
-              parsedSettings.automaticSessionTimeout ??
-              DEFAULT_SESSION_SETTINGS.automaticSessionTimeout,
-
-            sessionTimeout:
-              parsedSettings.sessionTimeout ??
-              DEFAULT_SESSION_SETTINGS.sessionTimeout,
-          };
-        }
-
-        // ------------------------------------------------------
-        // TIMEOUT OFF
-        // ------------------------------------------------------
-
-        if (!settings.automaticSessionTimeout) {
-          console.log(
-            'Super Admin automatic session timeout is OFF.'
-          );
-
-          return;
-        }
-
-        // ------------------------------------------------------
-        // GET TIMEOUT
-        // ------------------------------------------------------
-
-        const timeoutMinutes = Number(
-          settings.sessionTimeout
-        );
-
-        if (
-          !timeoutMinutes ||
-          timeoutMinutes <= 0
-        ) {
-          console.error(
-            'Invalid Super Admin session timeout:',
-            settings.sessionTimeout
-          );
-
-          return;
-        }
-
-        const timeoutMilliseconds =
-          timeoutMinutes * 60 * 1000;
-
-        console.log(
-          `Super Admin logout timer started: ${timeoutMinutes} minute(s)`
-        );
-
-        // ------------------------------------------------------
-        // IMPORTANT:
-        // NO USER ACTIVITY IS TRACKED.
-        //
-        // Mouse movement
-        // Keyboard
-        // Clicking
-        // Scrolling
-        //
-        // NONE OF THESE RESET THE TIMER.
-        // ------------------------------------------------------
-
-        timeoutId = setTimeout(() => {
-          logoutSuperAdmin();
-        }, timeoutMilliseconds);
-      } catch (error) {
-        console.error(
-          'Error reading Super Admin session timeout settings:',
-          error
-        );
+      if (!settings.automaticSessionTimeout) {
+        return;
       }
-    };
 
-    // Start timer when SuperAdminLayout loads
-    startTimer();
-
-    // ----------------------------------------------------------
-    // LISTEN FOR SETTINGS CHANGES
-    // ----------------------------------------------------------
-
-    const handleSettingsUpdated = () => {
-      console.log(
-        'Super Admin settings changed. Restarting session timer...'
+      const timeoutMinutes = Number(
+        settings.sessionTimeoutMinutes ?? settings.sessionTimeout
       );
 
-      startTimer();
+      if (!timeoutMinutes || timeoutMinutes <= 0) {
+        return;
+      }
+
+      timeoutId = setTimeout(() => {
+        logoutSuperAdmin();
+      }, timeoutMinutes * 60 * 1000);
+    };
+
+    const startTimer = async () => {
+      try {
+        const token = getAuthToken();
+        if (!token) {
+          scheduleFromSettings(DEFAULT_SESSION_SETTINGS);
+          return;
+        }
+        const res = await fetch(apiUrl('/api/superadmin/settings'), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = (await res.json()) as Partial<SuperAdminSettingsData>;
+          scheduleFromSettings({
+            automaticSessionTimeout: data.automaticSessionTimeout ?? DEFAULT_SESSION_SETTINGS.automaticSessionTimeout,
+            sessionTimeout: String(data.sessionTimeoutMinutes ?? data.sessionTimeout ?? 30),
+            sessionTimeoutMinutes: data.sessionTimeoutMinutes,
+          });
+          return;
+        }
+      } catch {
+        // Fallback safely to default timeout
+      }
+      scheduleFromSettings(DEFAULT_SESSION_SETTINGS);
+    };
+
+    void startTimer();
+
+    const handleSettingsUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<SuperAdminSettingsData>>).detail;
+      if (detail) {
+        scheduleFromSettings({
+          automaticSessionTimeout: detail.automaticSessionTimeout ?? DEFAULT_SESSION_SETTINGS.automaticSessionTimeout,
+          sessionTimeout: String(detail.sessionTimeoutMinutes ?? detail.sessionTimeout ?? 30),
+          sessionTimeoutMinutes: detail.sessionTimeoutMinutes,
+        });
+      } else {
+        void startTimer();
+      }
     };
 
     window.addEventListener(
@@ -335,19 +287,13 @@ export const SuperAdminLayout: React.FC<Props> = ({
         return <SuperAdminUsers />;
 
       case 'Departments':
-        return SuperAdminDepartments
-          ? <SuperAdminDepartments />
-          : null;
+        return <SuperAdminDepartments />;
 
       case 'Roles & Permissions':
-        return SuperAdminRoles
-          ? <SuperAdminRoles />
-          : null;
+        return <SuperAdminRoles />;
 
       case 'All Projects':
-        return SuperAdminProjects
-          ? <SuperAdminProjects />
-          : null;
+        return <SuperAdminProjects />;
 
       case 'Audit Logs':
         return <SuperAdminAuditLogs />;
@@ -381,7 +327,9 @@ export const SuperAdminLayout: React.FC<Props> = ({
       notifications={notifications}
       profileConfig={profileConfig}
     >
-      {renderContent()}
+      <Suspense fallback={<TabLoadingFallback />}>
+        {renderContent()}
+      </Suspense>
     </DashboardLayout>
   );
 };

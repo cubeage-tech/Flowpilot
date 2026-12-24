@@ -3,6 +3,7 @@ package com.flowpilot.flowpilot.superadmin.service;
 import com.flowpilot.flowpilot.common.dto.LoginRequestDto;
 import com.flowpilot.flowpilot.common.dto.LoginResponseDto;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.AfterThrowing;
 import org.aspectj.lang.annotation.Aspect;
@@ -10,6 +11,7 @@ import org.aspectj.lang.annotation.Pointcut;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Aspect
 @Component
 @RequiredArgsConstructor
@@ -18,6 +20,7 @@ public class FailedLoginAttemptAspect {
     private final FailedLoginAttemptService failedLoginAttemptService;
     private final EmailService emailService;
     private final SuperAdminAuditLogsService auditLogsService;
+    private final SuperAdminSettingsService settingsService;
 
     /*
      * Monitors the existing AuthService.login() method
@@ -87,44 +90,28 @@ public class FailedLoginAttemptAspect {
                     attemptedEmail
                 );
 
-        System.out.println(
-            "FAILED LOGIN DETECTED: "
-            + attemptedEmail
-            + " | Attempt #"
-            + attempts
-        );
+        log.warn("Failed login detected for {} (attempt #{})", attemptedEmail, attempts);
 
-        /*
-         * Send the security alert exactly after
-         * the third consecutive failed attempt.
-         */
-        if (attempts == 3) {
+        int maxAttempts = Math.max(1, settingsService.getMaximumLoginAttempts());
 
-            System.out.println(
-                "3 FAILED LOGIN ATTEMPTS REACHED - "
-                + "SENDING SECURITY ALERT"
-            );
+        if (attempts >= maxAttempts) {
+            if (settingsService.isSecurityAlerts()) {
+                log.warn("{} failed login attempts reached for {} - sending security alert", maxAttempts, attemptedEmail);
 
-            String time =
-                    java.time.LocalDateTime.now()
-                        .format(
-                            java.time.format.DateTimeFormatter
-                                .ofPattern("yyyy-MM-dd HH:mm:ss")
-                        );
+                String time = java.time.LocalDateTime.now()
+                        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
-            emailService.sendFailedLoginAlert(
-                attemptedEmail,
-                "Unknown",
-                "Unknown",
-                time
-            );
+                emailService.sendFailedLoginAlert(
+                        settingsService.getNotificationEmail(),
+                        attemptedEmail,
+                        "Unknown",
+                        "Unknown",
+                        time,
+                        maxAttempts
+                );
+            }
 
-            /*
-             * Start counting again after the alert.
-             */
-            failedLoginAttemptService.resetAfterAlert(
-                attemptedEmail
-            );
+            failedLoginAttemptService.resetAfterAlert(attemptedEmail);
         }
     }
 }

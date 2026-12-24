@@ -3,6 +3,7 @@ package com.flowpilot.flowpilot.admin.controller;
 import com.flowpilot.flowpilot.admin.dto.AdminDepartmentDto;
 import com.flowpilot.flowpilot.admin.model.AdminDepartment;
 import com.flowpilot.flowpilot.admin.service.AdminDepartmentsService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,14 +39,14 @@ public class AdminDepartmentsController {
     }
 
     @PostMapping
-    public ResponseEntity<AdminDepartment> addDepartment(@RequestBody AdminDepartmentDto dto) {
+    public ResponseEntity<AdminDepartment> addDepartment(@Valid @RequestBody AdminDepartmentDto dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addDepartment(dto));
     }
 
     @PutMapping("/{departmentId}")
     public ResponseEntity<AdminDepartment> updateDepartment(
             @PathVariable Long departmentId,
-            @RequestBody AdminDepartmentDto dto) {
+            @Valid @RequestBody AdminDepartmentDto dto) {
         return ResponseEntity.ok(service.updateDepartment(departmentId, dto));
     }
 

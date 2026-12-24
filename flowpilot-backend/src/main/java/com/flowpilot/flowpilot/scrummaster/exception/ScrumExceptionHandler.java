@@ -212,13 +212,8 @@ public class ScrumExceptionHandler {
         log.warn("Data integrity violation on a Scrum Master write (constraint={})",
                 constraint == null ? "unknown" : constraint, ex);
 
-        String message = constraint == null
-                ? "This change was refused by a database constraint - a value may already"
-                        + " be in use, a required field may be empty, or a referenced record"
-                        + " may no longer exist."
-                : "This change was refused by the database constraint '" + constraint
-                        + "' - a value may already be in use, or a referenced record may no"
-                        + " longer exist.";
+        String message = "This change was refused by a database constraint - a value may already"
+                + " be in use, a required field may be empty, or a referenced record may no longer exist.";
 
         return respond(HttpStatus.CONFLICT, message);
     }
@@ -245,11 +240,8 @@ public class ScrumExceptionHandler {
         log.error("Unhandled exception in Scrum Master endpoint {} {}",
                 request.getMethod(), request.getRequestURI(), ex);
 
-        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
-                ? ex.getMessage()
-                : "Something went wrong while handling this request. The error has been logged.";
-
-        return respond(HttpStatus.INTERNAL_SERVER_ERROR, msg);
+        return respond(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Something went wrong while handling this request. The error has been logged.");
     }
 
 

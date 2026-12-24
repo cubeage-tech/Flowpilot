@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { apiUrl } from '../../config/api';
+import { getAuthToken } from '../../utils/auth';
 import { Eye, RefreshCw, Search, FolderKanban, Zap, CheckCircle2, AlertTriangle, Users, Layers } from 'lucide-react';
 
 interface ProjectCard {
@@ -37,19 +38,9 @@ interface DashboardData {
 const DASHBOARD_API = apiUrl('/api/viewer/dashboard');
 const FALLBACK_PROJECTS_API = apiUrl('/api/pm/projects');
 
-function getAuthToken(): string | null {
-  const keys = ['token', 'accessToken', 'jwtToken', 'authToken'];
-  for (const key of keys) {
-    const local = localStorage.getItem(key);
-    if (local) return local;
-    const session = sessionStorage.getItem(key);
-    if (session) return session;
-  }
-  return null;
-}
-
 export const ViewerDashboardView: React.FC = () => {
   const [data, setData] = useState<DashboardData | null>(null);
+  const hasDataRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -74,6 +65,7 @@ export const ViewerDashboardView: React.FC = () => {
 
       if (response.ok) {
         const result: DashboardData = await response.json();
+        hasDataRef.current = true;
         setData(result);
         setLastSync(new Date());
       } else {
@@ -98,6 +90,7 @@ export const ViewerDashboardView: React.FC = () => {
           const risk = mappedProjects.filter((p) => p.status.toLowerCase().includes('risk') || p.status.toLowerCase().includes('delay')).length;
           const avgProgress = total > 0 ? Math.round(mappedProjects.reduce((acc, curr) => acc + curr.progress, 0) / total) : 0;
 
+          hasDataRef.current = true;
           setData({
             totalProjects: total,
             activeProjects: active,
@@ -120,14 +113,14 @@ export const ViewerDashboardView: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Error loading viewer dashboard:', err);
-      if (!data) {
+      if (!hasDataRef.current) {
         setError(err instanceof Error ? err.message : 'Unable to connect to dashboard API');
       }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [data]);
+  }, []);
 
   useEffect(() => {
     fetchDashboardData();

@@ -1,103 +1,107 @@
 package com.flowpilot.flowpilot.superadmin.service;
 
+import com.flowpilot.flowpilot.superadmin.dto.SuperAdminSettingsDto;
+import com.flowpilot.flowpilot.superadmin.model.SuperAdminSettings;
+import com.flowpilot.flowpilot.superadmin.repository.SuperAdminSettingsRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class SuperAdminSettingsService {
 
-    /*
-     * TESTING MODE
-     *
-     * Keep this at 1 minute while testing.
-     *
-     * After testing, change it back to:
-     * 30 minutes
-     */
-    private int sessionTimeoutMinutes = 1;
+    private final SuperAdminSettingsRepository settingsRepository;
+    private final SuperAdminAuditLogsService auditLogsService;
 
-    /*
-     * Automatic session timeout enabled/disabled
-     */
-    private boolean automaticSessionTimeout = true;
+    @Transactional
+    protected SuperAdminSettings loadOrCreate() {
+        return settingsRepository.findAll()
+                .stream()
+                .findFirst()
+                .orElseGet(() -> settingsRepository.save(new SuperAdminSettings()));
+    }
 
-    /*
-     * Maximum failed login attempts before security alert
-     */
-    private int maximumLoginAttempts = 3;
-
-    /*
-     * Email notifications
-     */
-    private boolean emailNotifications = true;
-
-    /*
-     * Security alerts
-     */
-    private boolean securityAlerts = true;
-
-    /*
-     * Email address that receives security alerts
-     */
-    private String notificationEmail = "admin@flowpilot.com";
-
+    @Transactional
+    public SuperAdminSettingsDto getSettings() {
+        return toDto(loadOrCreate());
+    }
 
     public int getSessionTimeoutMinutes() {
-        return sessionTimeoutMinutes;
+        return loadOrCreate().getSessionTimeoutMinutes();
     }
-
-    public void setSessionTimeoutMinutes(int sessionTimeoutMinutes) {
-        this.sessionTimeoutMinutes = sessionTimeoutMinutes;
-    }
-
 
     public boolean isAutomaticSessionTimeout() {
-        return automaticSessionTimeout;
+        return loadOrCreate().isAutomaticSessionTimeout();
     }
-
-    public void setAutomaticSessionTimeout(boolean automaticSessionTimeout) {
-        this.automaticSessionTimeout = automaticSessionTimeout;
-    }
-
 
     public int getMaximumLoginAttempts() {
-        return maximumLoginAttempts;
+        return loadOrCreate().getMaximumLoginAttempts();
     }
-
-    public void setMaximumLoginAttempts(int maximumLoginAttempts) {
-        this.maximumLoginAttempts = maximumLoginAttempts;
-    }
-
 
     public boolean isEmailNotifications() {
-        return emailNotifications;
+        return loadOrCreate().isEmailNotifications();
     }
-
-    public void setEmailNotifications(boolean emailNotifications) {
-        this.emailNotifications = emailNotifications;
-    }
-
 
     public boolean isSecurityAlerts() {
-        return securityAlerts;
+        return loadOrCreate().isSecurityAlerts();
     }
-
-    public void setSecurityAlerts(boolean securityAlerts) {
-        this.securityAlerts = securityAlerts;
-    }
-
 
     public String getNotificationEmail() {
-        return notificationEmail;
+        return loadOrCreate().getNotificationEmail();
     }
 
-    public void setNotificationEmail(String notificationEmail) {
-        this.notificationEmail = notificationEmail;
+    public boolean isMaintenanceMode() {
+        return loadOrCreate().isMaintenanceMode();
     }
 
+    public boolean isTwoFactorAuth() {
+        return loadOrCreate().isTwoFactorAuth();
+    }
 
-    /*
-     * Update all settings
-     */
+    @Transactional
+    public SuperAdminSettingsDto updateSettings(
+            Boolean maintenanceMode,
+            Boolean twoFactorAuth,
+            Boolean automaticSessionTimeout,
+            Integer sessionTimeoutMinutes,
+            Integer maximumLoginAttempts,
+            Boolean emailNotifications,
+            Boolean securityAlerts,
+            String notificationEmail
+    ) {
+        SuperAdminSettings settings = loadOrCreate();
+
+        if (maintenanceMode != null) {
+            settings.setMaintenanceMode(maintenanceMode);
+        }
+        if (twoFactorAuth != null) {
+            settings.setTwoFactorAuth(twoFactorAuth);
+        }
+        if (automaticSessionTimeout != null) {
+            settings.setAutomaticSessionTimeout(automaticSessionTimeout);
+        }
+        if (sessionTimeoutMinutes != null && sessionTimeoutMinutes > 0) {
+            settings.setSessionTimeoutMinutes(sessionTimeoutMinutes);
+        }
+        if (maximumLoginAttempts != null && maximumLoginAttempts > 0) {
+            settings.setMaximumLoginAttempts(maximumLoginAttempts);
+        }
+        if (emailNotifications != null) {
+            settings.setEmailNotifications(emailNotifications);
+        }
+        if (securityAlerts != null) {
+            settings.setSecurityAlerts(securityAlerts);
+        }
+        if (notificationEmail != null && !notificationEmail.isBlank()) {
+            settings.setNotificationEmail(notificationEmail.trim());
+        }
+
+        SuperAdminSettings saved = settingsRepository.save(settings);
+        auditLogsService.recordQuietly("SETTINGS_UPDATED", "SuperAdminSettings", String.valueOf(saved.getId()));
+        return toDto(saved);
+    }
+
     public void updateSettings(
             Boolean automaticSessionTimeout,
             Integer sessionTimeoutMinutes,
@@ -106,29 +110,20 @@ public class SuperAdminSettingsService {
             Boolean securityAlerts,
             String notificationEmail
     ) {
+        updateSettings(null, null, automaticSessionTimeout, sessionTimeoutMinutes, maximumLoginAttempts,
+                emailNotifications, securityAlerts, notificationEmail);
+    }
 
-        if (automaticSessionTimeout != null) {
-            this.automaticSessionTimeout = automaticSessionTimeout;
-        }
-
-        if (sessionTimeoutMinutes != null) {
-            this.sessionTimeoutMinutes = sessionTimeoutMinutes;
-        }
-
-        if (maximumLoginAttempts != null) {
-            this.maximumLoginAttempts = maximumLoginAttempts;
-        }
-
-        if (emailNotifications != null) {
-            this.emailNotifications = emailNotifications;
-        }
-
-        if (securityAlerts != null) {
-            this.securityAlerts = securityAlerts;
-        }
-
-        if (notificationEmail != null && !notificationEmail.isBlank()) {
-            this.notificationEmail = notificationEmail;
-        }
+    private SuperAdminSettingsDto toDto(SuperAdminSettings s) {
+        return new SuperAdminSettingsDto(
+                s.isMaintenanceMode(),
+                s.isTwoFactorAuth(),
+                s.isAutomaticSessionTimeout(),
+                s.getSessionTimeoutMinutes(),
+                s.getMaximumLoginAttempts(),
+                s.isEmailNotifications(),
+                s.isSecurityAlerts(),
+                s.getNotificationEmail()
+        );
     }
 }

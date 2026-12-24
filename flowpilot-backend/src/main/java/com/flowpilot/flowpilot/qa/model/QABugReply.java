@@ -6,7 +6,10 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "qa_bug_replies")
+@Table(name = "qa_bug_replies", indexes = {
+    @Index(name = "idx_qa_reply_bug_report_id", columnList = "qa_bug_report_id"),
+    @Index(name = "idx_qa_reply_bug_id", columnList = "bug_id")
+})
 @Getter
 @Setter
 @NoArgsConstructor

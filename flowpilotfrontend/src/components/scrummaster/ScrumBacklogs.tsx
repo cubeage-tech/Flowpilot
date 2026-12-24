@@ -30,12 +30,14 @@ import {
   createRequirementDoc,
   updateRequirementDoc,
   deleteRequirementDoc,
+  STATUS_LABEL,
   type Card,
   type Project,
   type Sprint,
   type Member,
   type Priority,
   type RequirementDoc,
+  type TaskStatus,
 } from './scrumApi';
 
 const DOC_TYPES = [
@@ -77,11 +79,13 @@ export const ScrumBacklogs: React.FC = () => {
   const [showStoryModal, setShowStoryModal] = useState(false);
   const [targetSprintId, setTargetSprintId] = useState<number | ''>('');
   const [storyForm, setStoryForm] = useState({
+    userStoryId: '',
     title: '',
     description: '',
     acceptanceCriteria: '',
     storyPoints: '3',
     priority: 'MEDIUM' as Priority,
+    status: 'TODO' as TaskStatus,
     assigneeId: '',
     dueDate: '',
   });
@@ -129,7 +133,9 @@ export const ScrumBacklogs: React.FC = () => {
           try {
             const board = await fetchBoard({ sprintId: s.id });
             const cardsInSprint: Card[] = [];
-            board.columns.forEach((col) => cardsInSprint.push(...col.cards));
+            board.columns.forEach((col) =>
+              cardsInSprint.push(...col.cards.filter((c) => c.id > 0))
+            );
             sprintMap[s.id] = cardsInSprint;
             if (board.members && board.members.length > 0) {
               setMembers((prev) => {
@@ -185,13 +191,13 @@ export const ScrumBacklogs: React.FC = () => {
   }, [backlogCards, search, priorityFilter]);
 
   // Create User Story / Task
-  const handleCreateStory = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitStoryWithStatus = async (statusOverride?: TaskStatus) => {
     if (!storyForm.title.trim()) {
       alert('Story title is required');
       return;
     }
 
+    const chosenStatus = statusOverride ?? storyForm.status;
     setBusyAction('create_story');
     setError('');
 
@@ -201,10 +207,12 @@ export const ScrumBacklogs: React.FC = () => {
         : storyForm.description.trim();
 
       const created = await createTask({
+        userStoryId: storyForm.userStoryId.trim() || null,
         title: storyForm.title.trim(),
         description: fullDesc || null,
         priority: storyForm.priority,
-        status: 'TODO',
+        status: chosenStatus,
+        workType: 'STORY',
         storyPoints: storyForm.storyPoints ? Number(storyForm.storyPoints) : undefined,
         assigneeId: storyForm.assigneeId ? Number(storyForm.assigneeId) : null,
         dueDate: storyForm.dueDate ? storyForm.dueDate : null,
@@ -212,18 +220,20 @@ export const ScrumBacklogs: React.FC = () => {
       });
 
       if (targetSprintId !== '') {
-        notify(`User story ${created.taskKey} added to Sprint and ready for the board!`);
+        notify(`User story ${created.taskKey} added to Sprint (${STATUS_LABEL[chosenStatus]})!`);
       } else {
-        notify(`User story ${created.taskKey} added to Product Backlog.`);
+        notify(`User story ${created.taskKey} added to Product Backlog (${STATUS_LABEL[chosenStatus]}).`);
       }
 
       setShowStoryModal(false);
       setStoryForm({
+        userStoryId: '',
         title: '',
         description: '',
         acceptanceCriteria: '',
         storyPoints: '3',
         priority: 'MEDIUM',
+        status: 'TODO',
         assigneeId: '',
         dueDate: '',
       });
@@ -234,6 +244,11 @@ export const ScrumBacklogs: React.FC = () => {
     } finally {
       setBusyAction(null);
     }
+  };
+
+  const handleCreateStory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitStoryWithStatus();
   };
 
   // Assign Backlog Item to a Sprint
@@ -1024,17 +1039,29 @@ export const ScrumBacklogs: React.FC = () => {
                 </select>
               </div>
 
-              {/* Title */}
-              <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-600">Story Title *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. As a customer, I want to filter products by category..."
-                  value={storyForm.title}
-                  onChange={(e) => setStoryForm({ ...storyForm, title: e.target.value })}
-                  className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
-                />
+              {/* User Story ID & Title */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-slate-600">User Story ID</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. US-101"
+                    value={storyForm.userStoryId}
+                    onChange={(e) => setStoryForm({ ...storyForm, userStoryId: e.target.value })}
+                    className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-600">Story Title *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. As a customer, I want to filter products by category..."
+                    value={storyForm.title}
+                    onChange={(e) => setStoryForm({ ...storyForm, title: e.target.value })}
+                    className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </div>
               </div>
 
               {/* Description */}
@@ -1136,6 +1163,24 @@ export const ScrumBacklogs: React.FC = () => {
                     onChange={(e) => setStoryForm({ ...storyForm, dueDate: e.target.value })}
                     className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"
                   />
+                </div>
+              </div>
+
+              {/* Quick Create Status Buttons (To Do, In Progress, Testing, Done, Blocked) */}
+              <div className="border-t border-slate-100 pt-3">
+                <p className="mb-2 text-[11px] font-bold text-slate-600">Create directly in status</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['TODO', 'IN_PROGRESS', 'TESTING', 'DONE', 'BLOCKED', 'BACKLOG'] as TaskStatus[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busyAction === 'create_story'}
+                      onClick={() => void submitStoryWithStatus(st)}
+                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-60 cursor-pointer transition-colors"
+                    >
+                      + {STATUS_LABEL[st]}
+                    </button>
+                  ))}
                 </div>
               </div>
 

@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { apiUrl } from '../../config/api';
+import { getAuthToken } from '../../utils/auth';
 import { RefreshCw, Search, Layers, CheckCircle2, Clock, Zap, AlertTriangle, Calendar } from 'lucide-react';
 
 interface SprintItem {
@@ -36,19 +37,9 @@ interface SprintStatusOverview {
 
 const API_URL = apiUrl('/api/viewer/sprint-status');
 
-function getAuthToken(): string | null {
-  const keys = ['token', 'accessToken', 'jwtToken', 'authToken'];
-  for (const key of keys) {
-    const local = localStorage.getItem(key);
-    if (local) return local;
-    const session = sessionStorage.getItem(key);
-    if (session) return session;
-  }
-  return null;
-}
-
 export const ViewerSprintStatus: React.FC = () => {
   const [data, setData] = useState<SprintStatusOverview | null>(null);
+  const hasDataRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -72,6 +63,7 @@ export const ViewerSprintStatus: React.FC = () => {
 
       if (response.ok) {
         const result: SprintStatusOverview = await response.json();
+        hasDataRef.current = true;
         setData(result);
         setLastSync(new Date());
       } else {
@@ -79,14 +71,14 @@ export const ViewerSprintStatus: React.FC = () => {
       }
     } catch (err) {
       console.error('Error loading sprint status:', err);
-      if (!data) {
+      if (!hasDataRef.current) {
         setError(err instanceof Error ? err.message : 'Failed to load sprint status');
       }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [data]);
+  }, []);
 
   useEffect(() => {
     loadSprintStatus();

@@ -4,6 +4,7 @@ import com.flowpilot.flowpilot.common.dto.LoginRequestDto;
 import com.flowpilot.flowpilot.common.dto.LoginResponseDto;
 import com.flowpilot.flowpilot.common.repository.UserRepository;
 import com.flowpilot.flowpilot.security.JwtTokenProvider;
+import com.flowpilot.flowpilot.security.RoleNormalizer;
 import com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -11,10 +12,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z\\d]).{8,}$");
 
     private final UserRepository userRepository;
     private final SuperAdminUserRepository superAdminUserRepository;
@@ -60,10 +64,16 @@ public class AuthService {
         }
 
         /*
-         * Update last login for users managed by Super Admin.
+         * Block deactivated accounts and update last login for managed users.
          */
         superAdminUserRepository.findByEmailIgnoreCase(user.getEmail())
                 .ifPresent(superAdminUser -> {
+                    if (!Boolean.TRUE.equals(superAdminUser.getActive())
+                            || "INACTIVE".equalsIgnoreCase(superAdminUser.getStatus())) {
+                        throw new BadCredentialsException(
+                                "Your account is deactivated. Please contact an administrator."
+                        );
+                    }
 
                     superAdminUser.setLastLogin(
                             LocalDateTime.now()
@@ -103,8 +113,10 @@ public class AuthService {
         if (newPassword == null || newPassword.isBlank()) {
             throw new IllegalArgumentException("New password is required.");
         }
-        if (newPassword.length() < 6) {
-            throw new IllegalArgumentException("New password must be at least 6 characters.");
+        if (!PASSWORD_PATTERN.matcher(newPassword).matches()) {
+            throw new IllegalArgumentException(
+                    "New password must be at least 8 characters and include uppercase, lowercase, a number, and a special character."
+            );
         }
 
         var user = userRepository.findByEmailIgnoreCase(email.trim())
@@ -126,17 +138,6 @@ public class AuthService {
     }
 
     private String normalizeRole(String role) {
-        if (role == null) {
-            return "";
-        }
-        String normalized = role.trim()
-                .toUpperCase()
-                .replace(" ", "_")
-                .replace("-", "_");
-        return switch (normalized) {
-            case "ADMINISTRATOR" -> "ADMIN";
-            case "SUPER_ADMINISTRATOR" -> "SUPER_ADMIN";
-            default -> normalized;
-        };
+        return RoleNormalizer.normalize(role);
     }
 }

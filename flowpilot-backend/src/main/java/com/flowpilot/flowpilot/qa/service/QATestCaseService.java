@@ -1,16 +1,24 @@
 package com.flowpilot.flowpilot.qa.service;
 
+import com.flowpilot.flowpilot.common.event.ScrumTaskChangedEvent;
 import com.flowpilot.flowpilot.pm.model.PMProject;
 import com.flowpilot.flowpilot.pm.repository.PMProjectsRepository;
 import com.flowpilot.flowpilot.qa.model.QATestCase;
 import com.flowpilot.flowpilot.qa.repository.QATestCaseRepository;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumBoardTask;
+import com.flowpilot.flowpilot.scrummaster.model.ScrumTask;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumBoardTaskRepository;
+import com.flowpilot.flowpilot.superadmin.model.SuperAdminUser;
 
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class QATestCaseService {
@@ -63,12 +71,33 @@ public class QATestCaseService {
      * receives the latest assignment/details.
      * =========================================================
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public List<QATestCase> getAllTestCases() {
-
-        syncScrumMasterTasks();
-
         return testCaseRepository.findAll();
+    }
+
+    @EventListener
+    @Transactional
+    public void onScrumTaskChanged(ScrumTaskChangedEvent event) {
+        if (event == null || event.taskId() == null) {
+            return;
+        }
+        scrumTaskRepository.findById(event.taskId()).ifPresent(task -> {
+            Map<Long, String> projectNames = new HashMap<>();
+            Long projectId = resolveProjectId(task);
+            if (projectId != null) {
+                pmProjectsRepository.findById(projectId)
+                        .ifPresent(p -> projectNames.put(projectId, formatProjectName(p)));
+            }
+            Map<String, String> deptByEmail = new HashMap<>();
+            if (task.getAssignee() != null && task.getAssignee().getEmail() != null) {
+                String email = task.getAssignee().getEmail().trim().toLowerCase();
+                superAdminUserRepository.findByEmail(task.getAssignee().getEmail().trim())
+                        .filter(u -> u.getDepartment() != null && !u.getDepartment().isBlank())
+                        .ifPresent(u -> deptByEmail.put(email, u.getDepartment().trim()));
+            }
+            upsertScrumTask(task, projectNames, deptByEmail, null, null, null);
+        });
     }
 
     /*
@@ -287,161 +316,43 @@ public class QATestCaseService {
         /*
          * =====================================================
          * 1. SYNCHRONIZE ACTIVE SCRUM MASTER TASKS (scrum_tasks)
+         * Preload lookup maps in batches to eliminate 4N+1 queries.
          * =====================================================
          */
-        List<com.flowpilot.flowpilot.scrummaster.model.ScrumTask> modernTasks =
-                scrumTaskRepository.findAll();
-
-        for (com.flowpilot.flowpilot.scrummaster.model.ScrumTask task : modernTasks) {
-            if (task == null || task.getId() == null) {
-                continue;
+        List<ScrumTask> modernTasks = scrumTaskRepository.findAll();
+        if (!modernTasks.isEmpty()) {
+            Map<Long, String> projectNames = new HashMap<>();
+            for (PMProject p : pmProjectsRepository.findAll()) {
+                projectNames.put(p.getId(), formatProjectName(p));
             }
 
-            String taskKey = task.getTaskKey();
-            if (taskKey == null || taskKey.isBlank()) {
-                taskKey = "T-" + task.getId();
-            }
-
-            if (task.getTitle() == null || task.getTitle().isBlank()) {
-                continue;
-            }
-
-            // Resolve PM Project
-            String projectName = null;
-            Long projectId = null;
-            if (task.getSprint() != null && task.getSprint().getProjectId() != null) {
-                projectId = task.getSprint().getProjectId();
-            }
-            if (projectId == null && task.getProjectId() != null) {
-                projectId = task.getProjectId();
-            }
-
-            if (projectId != null) {
-                PMProject project = pmProjectsRepository.findById(projectId).orElse(null);
-                if (project != null) {
-                    projectName = project.getProjectCode() != null && !project.getProjectCode().isBlank()
-                            ? project.getProjectCode() + " - " + project.getProjectName()
-                            : project.getProjectName();
+            Map<String, String> deptByEmail = new HashMap<>();
+            for (SuperAdminUser u : superAdminUserRepository.findAll()) {
+                if (u.getEmail() != null && u.getDepartment() != null && !u.getDepartment().isBlank()) {
+                    deptByEmail.put(u.getEmail().trim().toLowerCase(), u.getDepartment().trim());
                 }
             }
 
-            // Resolve Assignee with Department and Email
-            String assigneeName = null;
-            String assigneeEmail = null;
-            String assigneeDept = null;
-            Long assigneeUserId = null;
-            if (task.getAssignee() != null) {
-                assigneeUserId = task.getAssignee().getId();
-                assigneeEmail = task.getAssignee().getEmail();
-                if (task.getAssignee().getName() != null && !task.getAssignee().getName().isBlank()) {
-                    assigneeName = task.getAssignee().getName().trim();
-                } else if (assigneeEmail != null) {
-                    assigneeName = assigneeEmail.trim();
+            Map<Long, QATestCase> byScrumTaskId = new HashMap<>();
+            Map<String, QATestCase> byLinkedTask = new HashMap<>();
+            Set<String> usedTestIds = new HashSet<>();
+            for (QATestCase tc : testCaseRepository.findAll()) {
+                if (tc.getScrumTaskId() != null) {
+                    byScrumTaskId.put(tc.getScrumTaskId(), tc);
                 }
-                assigneeDept = resolveDepartment(assigneeEmail, task.getAssignee().getRole());
+                if (tc.getLinkedTask() != null) {
+                    byLinkedTask.put(tc.getLinkedTask(), tc);
+                }
+                if (tc.getTestId() != null) {
+                    usedTestIds.add(tc.getTestId());
+                }
             }
 
-            // Find existing QA test case
-            QATestCase existing = testCaseRepository.findByScrumTaskId(task.getId()).orElse(null);
-            if (existing == null) {
-                existing = testCaseRepository.findByLinkedTask(taskKey).orElse(null);
-            }
-
-            if (existing == null) {
-                String generatedTestId = taskKey.trim() + "-QA";
-                if (testCaseRepository.existsByTestId(generatedTestId)) {
-                    int suffix = 2;
-                    String baseId = generatedTestId;
-                    while (testCaseRepository.existsByTestId(generatedTestId + "-" + suffix)) {
-                        suffix++;
-                    }
-                    generatedTestId = baseId + "-" + suffix;
-                }
-
-                String initialStatus = "Pending";
-                if (task.getStatus() == com.flowpilot.flowpilot.scrummaster.model.ScrumTask.Status.DONE) {
-                    initialStatus = "Passed";
-                } else if (task.getStatus() == com.flowpilot.flowpilot.scrummaster.model.ScrumTask.Status.TESTING) {
-                    initialStatus = "In Testing";
-                }
-
-                QATestCase qaTestCase = new QATestCase();
-                qaTestCase.setScrumTaskId(task.getId());
-                qaTestCase.setProjectId(projectId);
-                qaTestCase.setTestId(generatedTestId);
-                qaTestCase.setTitle(task.getTitle().trim());
-                qaTestCase.setType("Task");
-                qaTestCase.setLinkedTask(taskKey.trim());
-                qaTestCase.setPriority(calculatePriority(task.getStoryPoints()));
-                qaTestCase.setStatus(initialStatus);
-                qaTestCase.setAssignedTo(assigneeName);
-                qaTestCase.setAssignedToEmail(assigneeEmail);
-                qaTestCase.setAssignedToDept(assigneeDept);
-                qaTestCase.setAssignedUserId(assigneeUserId);
-                qaTestCase.setProject(projectName);
-
-                testCaseRepository.save(qaTestCase);
-                changedCount++;
-            } else {
-                boolean changed = false;
-                if (task.getStatus() == com.flowpilot.flowpilot.scrummaster.model.ScrumTask.Status.TESTING
-                        && "Pending".equalsIgnoreCase(existing.getStatus())) {
-                    existing.setStatus("In Testing");
-                    changed = true;
-                } else if (task.getStatus() == com.flowpilot.flowpilot.scrummaster.model.ScrumTask.Status.DONE
-                        && "Pending".equalsIgnoreCase(existing.getStatus())) {
-                    existing.setStatus("Passed");
-                    changed = true;
-                }
-                if (!task.getTitle().trim().equals(existing.getTitle())) {
-                    existing.setTitle(task.getTitle().trim());
-                    changed = true;
-                }
-                if (!taskKey.trim().equals(safe(existing.getLinkedTask()))) {
-                    existing.setLinkedTask(taskKey.trim());
-                    changed = true;
-                }
-                if (!equalsLong(existing.getProjectId(), projectId)) {
-                    existing.setProjectId(projectId);
-                    changed = true;
-                }
-                if (!equalsString(existing.getProject(), projectName)) {
-                    existing.setProject(projectName);
-                    changed = true;
-                }
-                if (!equalsString(existing.getAssignedTo(), assigneeName)) {
-                    existing.setAssignedTo(assigneeName);
-                    changed = true;
-                }
-                if (!equalsString(existing.getAssignedToEmail(), assigneeEmail)) {
-                    existing.setAssignedToEmail(assigneeEmail);
-                    changed = true;
-                }
-                if (!equalsString(existing.getAssignedToDept(), assigneeDept)) {
-                    existing.setAssignedToDept(assigneeDept);
-                    changed = true;
-                }
-                if (!equalsLong(existing.getAssignedUserId(), assigneeUserId)) {
-                    existing.setAssignedUserId(assigneeUserId);
-                    changed = true;
-                }
-                String newPriority = calculatePriority(task.getStoryPoints());
-                if (!equalsString(existing.getPriority(), newPriority)) {
-                    existing.setPriority(newPriority);
-                    changed = true;
-                }
-                if (existing.getScrumTaskId() == null) {
-                    existing.setScrumTaskId(task.getId());
-                    changed = true;
-                }
-                if (changed) {
-                    testCaseRepository.save(existing);
+            for (ScrumTask task : modernTasks) {
+                if (upsertScrumTask(task, projectNames, deptByEmail, byScrumTaskId, byLinkedTask, usedTestIds)) {
                     changedCount++;
                 }
             }
-        }
-
-        if (!modernTasks.isEmpty()) {
             return changedCount;
         }
 
@@ -898,6 +809,160 @@ public class QATestCaseService {
      * NULL-SAFE STRING
      * =========================================================
      */
+    private Long resolveProjectId(ScrumTask task) {
+        if (task.getSprint() != null && task.getSprint().getProjectId() != null) {
+            return task.getSprint().getProjectId();
+        }
+        return task.getProjectId();
+    }
+
+    private String formatProjectName(PMProject project) {
+        return project.getProjectCode() != null && !project.getProjectCode().isBlank()
+                ? project.getProjectCode() + " - " + project.getProjectName()
+                : project.getProjectName();
+    }
+
+    private boolean upsertScrumTask(
+            ScrumTask task,
+            Map<Long, String> projectNames,
+            Map<String, String> deptByEmail,
+            Map<Long, QATestCase> byScrumTaskId,
+            Map<String, QATestCase> byLinkedTask,
+            Set<String> usedTestIds
+    ) {
+        if (task == null || task.getId() == null || task.getTitle() == null || task.getTitle().isBlank()) {
+            return false;
+        }
+
+        String taskKey = (task.getTaskKey() == null || task.getTaskKey().isBlank())
+                ? "T-" + task.getId()
+                : task.getTaskKey().trim();
+
+        Long projectId = resolveProjectId(task);
+        String projectName = projectId != null ? projectNames.get(projectId) : null;
+
+        String assigneeName = null;
+        String assigneeEmail = null;
+        String assigneeDept = null;
+        Long assigneeUserId = null;
+        if (task.getAssignee() != null) {
+            assigneeUserId = task.getAssignee().getId();
+            assigneeEmail = task.getAssignee().getEmail();
+            if (task.getAssignee().getName() != null && !task.getAssignee().getName().isBlank()) {
+                assigneeName = task.getAssignee().getName().trim();
+            } else if (assigneeEmail != null) {
+                assigneeName = assigneeEmail.trim();
+            }
+            String emailKey = assigneeEmail != null ? assigneeEmail.trim().toLowerCase() : null;
+            assigneeDept = (emailKey != null && deptByEmail.containsKey(emailKey))
+                    ? deptByEmail.get(emailKey)
+                    : resolveDepartment(null, task.getAssignee().getRole());
+        }
+
+        QATestCase existing = byScrumTaskId != null
+                ? byScrumTaskId.get(task.getId())
+                : testCaseRepository.findByScrumTaskId(task.getId()).orElse(null);
+        if (existing == null) {
+            existing = byLinkedTask != null
+                    ? byLinkedTask.get(taskKey)
+                    : testCaseRepository.findByLinkedTask(taskKey).orElse(null);
+        }
+
+        if (existing == null) {
+            String baseId = taskKey + "-QA";
+            String generatedTestId = baseId;
+            int suffix = 2;
+            while (usedTestIds != null ? usedTestIds.contains(generatedTestId) : testCaseRepository.existsByTestId(generatedTestId)) {
+                generatedTestId = baseId + "-" + suffix;
+                suffix++;
+            }
+            if (usedTestIds != null) {
+                usedTestIds.add(generatedTestId);
+            }
+
+            String initialStatus = "Pending";
+            if (task.getStatus() == ScrumTask.Status.DONE) {
+                initialStatus = "Passed";
+            } else if (task.getStatus() == ScrumTask.Status.TESTING) {
+                initialStatus = "In Testing";
+            }
+
+            QATestCase qaTestCase = new QATestCase();
+            qaTestCase.setScrumTaskId(task.getId());
+            qaTestCase.setProjectId(projectId);
+            qaTestCase.setTestId(generatedTestId);
+            qaTestCase.setTitle(task.getTitle().trim());
+            qaTestCase.setType("Task");
+            qaTestCase.setLinkedTask(taskKey);
+            qaTestCase.setPriority(calculatePriority(task.getStoryPoints()));
+            qaTestCase.setStatus(initialStatus);
+            qaTestCase.setAssignedTo(assigneeName);
+            qaTestCase.setAssignedToEmail(assigneeEmail);
+            qaTestCase.setAssignedToDept(assigneeDept);
+            qaTestCase.setAssignedUserId(assigneeUserId);
+            qaTestCase.setProject(projectName);
+
+            QATestCase saved = testCaseRepository.save(qaTestCase);
+            if (byScrumTaskId != null) byScrumTaskId.put(task.getId(), saved);
+            if (byLinkedTask != null) byLinkedTask.put(taskKey, saved);
+            return true;
+        }
+
+        boolean changed = false;
+        if (task.getStatus() == ScrumTask.Status.TESTING && "Pending".equalsIgnoreCase(existing.getStatus())) {
+            existing.setStatus("In Testing");
+            changed = true;
+        } else if (task.getStatus() == ScrumTask.Status.DONE && "Pending".equalsIgnoreCase(existing.getStatus())) {
+            existing.setStatus("Passed");
+            changed = true;
+        }
+        if (!task.getTitle().trim().equals(existing.getTitle())) {
+            existing.setTitle(task.getTitle().trim());
+            changed = true;
+        }
+        if (!taskKey.equals(safe(existing.getLinkedTask()))) {
+            existing.setLinkedTask(taskKey);
+            changed = true;
+        }
+        if (!equalsLong(existing.getProjectId(), projectId)) {
+            existing.setProjectId(projectId);
+            changed = true;
+        }
+        if (!equalsString(existing.getProject(), projectName)) {
+            existing.setProject(projectName);
+            changed = true;
+        }
+        if (!equalsString(existing.getAssignedTo(), assigneeName)) {
+            existing.setAssignedTo(assigneeName);
+            changed = true;
+        }
+        if (!equalsString(existing.getAssignedToEmail(), assigneeEmail)) {
+            existing.setAssignedToEmail(assigneeEmail);
+            changed = true;
+        }
+        if (!equalsString(existing.getAssignedToDept(), assigneeDept)) {
+            existing.setAssignedToDept(assigneeDept);
+            changed = true;
+        }
+        if (!equalsLong(existing.getAssignedUserId(), assigneeUserId)) {
+            existing.setAssignedUserId(assigneeUserId);
+            changed = true;
+        }
+        String newPriority = calculatePriority(task.getStoryPoints());
+        if (!equalsString(existing.getPriority(), newPriority)) {
+            existing.setPriority(newPriority);
+            changed = true;
+        }
+        if (existing.getScrumTaskId() == null) {
+            existing.setScrumTaskId(task.getId());
+            changed = true;
+        }
+        if (changed) {
+            testCaseRepository.save(existing);
+        }
+        return changed;
+    }
+
     private String safe(
             String value) {
 

@@ -5,3 +5,7 @@ external/
 **/.env
 **/.env*.local
 !**/.env.example
+
+# Local Maven cache (should never be tracked in Git)
+.m2/
+**/.m2/

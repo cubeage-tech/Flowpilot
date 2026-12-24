@@ -2,6 +2,7 @@ package com.flowpilot.flowpilot.admin.service;
 
 import com.flowpilot.flowpilot.admin.dto.AdminDashboardDto;
 import com.flowpilot.flowpilot.admin.repository.AdminDepartmentsRepository;
+import com.flowpilot.flowpilot.qa.repository.QABugRepository;
 import com.flowpilot.flowpilot.superadmin.model.SuperAdminUser;
 import com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ public class AdminDashboardService {
 
     private final SuperAdminUserRepository userRepository;
     private final AdminDepartmentsRepository departmentRepository;
+    private final QABugRepository bugRepository;
 
     public AdminDashboardDto getDashboardData() {
         List<SuperAdminUser> users = userRepository.findAll();
@@ -31,8 +33,16 @@ public class AdminDashboardService {
                 .count();
 
         long departments = departmentRepository.count();
-        long openTickets = 0;
-        long pendingApprovals = 0;
+        long openTickets = bugRepository.findAll().stream()
+                .filter(bug -> {
+                    String status = bug.getStatus() == null ? "" : bug.getStatus().trim().toLowerCase();
+                    return !status.equals("closed") && !status.equals("resolved")
+                            && !status.equals("fixed") && !status.equals("verified");
+                })
+                .count();
+        long pendingApprovals = users.stream()
+                .filter(user -> Boolean.FALSE.equals(user.getActive()) || "PENDING".equalsIgnoreCase(user.getStatus()))
+                .count();
 
         Map<String, Long> roleCounts = new LinkedHashMap<>();
         for (SuperAdminUser user : users) {

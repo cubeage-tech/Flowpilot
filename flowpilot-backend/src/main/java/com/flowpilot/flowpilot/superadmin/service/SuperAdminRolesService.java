@@ -19,6 +19,7 @@ import java.util.Map;
 public class SuperAdminRolesService {
 
     private final SuperAdminRoleRepository roleRepository;
+    private final SuperAdminAuditLogsService auditLogsService;
 
     /*
      * =========================================================
@@ -263,6 +264,7 @@ public class SuperAdminRolesService {
         SuperAdminRole savedRole =
                 roleRepository.save(role);
 
+        auditLogsService.recordQuietly("ROLE_PERMISSIONS_UPDATED", "SuperAdminRole", savedRole.getName());
         return toDto(savedRole);
     }
 

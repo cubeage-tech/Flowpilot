@@ -30,11 +30,11 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "scrum_tasks", indexes = {
-    @Index(name = "idx_scrum_task_sprint_id", columnList = "sprint_id"),
-    @Index(name = "idx_scrum_task_status", columnList = "status"),
-    @Index(name = "idx_scrum_task_key", columnList = "task_key"),
-    @Index(name = "idx_scrum_task_project_id", columnList = "project_id"),
-    @Index(name = "idx_scrum_task_assignee_id", columnList = "assignee_id")
+        @Index(name = "idx_scrum_task_sprint_id", columnList = "sprint_id"),
+        @Index(name = "idx_scrum_task_status", columnList = "status"),
+        @Index(name = "idx_scrum_task_key", columnList = "task_key"),
+        @Index(name = "idx_scrum_task_project_id", columnList = "project_id"),
+        @Index(name = "idx_scrum_task_assignee_id", columnList = "assignee_id")
 })
 public class ScrumTask {
 
@@ -84,6 +84,12 @@ public class ScrumTask {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Status status;
+
+    @Column(name = "work_type", length = 40)
+    private String workType;
+
+    @Column(name = "user_story_id", length = 40)
+    private String userStoryId;
 
     @Column(name = "story_points", nullable = false)
     private Integer storyPoints;
@@ -163,6 +169,10 @@ public class ScrumTask {
 
         if (this.priority == null) {
             this.priority = Priority.MEDIUM;
+        }
+
+        if (this.workType == null || this.workType.isBlank()) {
+            this.workType = "TASK";
         }
 
         if (this.storyPoints == null) {
@@ -441,5 +451,21 @@ public class ScrumTask {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getWorkType() {
+        return workType;
+    }
+
+    public void setWorkType(String workType) {
+        this.workType = workType;
+    }
+
+    public String getUserStoryId() {
+        return userStoryId;
+    }
+
+    public void setUserStoryId(String userStoryId) {
+        this.userStoryId = userStoryId;
     }
 }

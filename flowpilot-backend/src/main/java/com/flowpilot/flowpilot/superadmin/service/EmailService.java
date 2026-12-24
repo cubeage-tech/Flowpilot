@@ -15,7 +15,7 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
-    @org.springframework.beans.factory.annotation.Value("${spring.mail.username:adiiitya0814@gmail.com}")
+    @org.springframework.beans.factory.annotation.Value("${spring.mail.username:}")
     private String fromEmail;
 
     /*
@@ -96,12 +96,26 @@ public class EmailService {
             String ipAddress,
             String time
     ) {
+        sendFailedLoginAlert(null, attemptedEmail, device, ipAddress, time, 3);
+    }
+
+    public void sendFailedLoginAlert(
+            String recipientEmail,
+            String attemptedEmail,
+            String device,
+            String ipAddress,
+            String time,
+            int maxAttempts
+    ) {
+        String targetRecipient = (recipientEmail != null && !recipientEmail.isBlank())
+                ? recipientEmail.trim()
+                : (fromEmail != null && !fromEmail.isBlank() ? fromEmail : "admin@flowpilot.com");
         SimpleMailMessage message = buildMessage(
-                "nishadfulzele@gmail.com",
-                "FlowPilot Security Alert - 3 Failed Login Attempts",
+                targetRecipient,
+                "FlowPilot Security Alert - " + maxAttempts + " Failed Login Attempts",
                 "FlowPilot Security Alert\n\n" +
-                "⚠ 3 Failed Login Attempts\n\n" +
-                "There have been 3 consecutive failed login attempts " +
+                "Failed Login Attempts Threshold Reached (" + maxAttempts + ")\n\n" +
+                "There have been " + maxAttempts + " consecutive failed login attempts " +
                 "on a FlowPilot account.\n\n" +
                 "Attempted Account\n" +
                 "-------------------------\n" +

@@ -20,20 +20,8 @@ public class SuperAdminSettingsController {
      */
     @GetMapping
     public ResponseEntity<SuperAdminSettingsDto> getSettings() {
-
-        SuperAdminSettingsDto settings =
-                new SuperAdminSettingsDto(
-                        settingsService.isAutomaticSessionTimeout(),
-                        settingsService.getSessionTimeoutMinutes(),
-                        settingsService.getMaximumLoginAttempts(),
-                        settingsService.isEmailNotifications(),
-                        settingsService.isSecurityAlerts(),
-                        settingsService.getNotificationEmail()
-                );
-
-        return ResponseEntity.ok(settings);
+        return ResponseEntity.ok(settingsService.getSettings());
     }
-
 
     /*
      * UPDATE SETTINGS
@@ -42,16 +30,17 @@ public class SuperAdminSettingsController {
     public ResponseEntity<SuperAdminSettingsDto> updateSettings(
             @RequestBody SuperAdminSettingsDto dto
     ) {
-
-        settingsService.updateSettings(
-                dto.isAutomaticSessionTimeout(),
-                dto.getSessionTimeoutMinutes(),
-                dto.getMaximumLoginAttempts(),
-                dto.isEmailNotifications(),
-                dto.isSecurityAlerts(),
-                dto.getNotificationEmail()
+        return ResponseEntity.ok(
+                settingsService.updateSettings(
+                        dto.isMaintenanceMode(),
+                        dto.isTwoFactorAuth(),
+                        dto.isAutomaticSessionTimeout(),
+                        dto.getSessionTimeoutMinutes(),
+                        dto.getMaximumLoginAttempts(),
+                        dto.isEmailNotifications(),
+                        dto.isSecurityAlerts(),
+                        dto.getNotificationEmail()
+                )
         );
-
-        return getSettings();
     }
 }

@@ -1,4 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { apiUrl } from '../../config/api';
+
+function getAuthHeaders() {
+  const token =
+    localStorage.getItem('token') ||
+    localStorage.getItem('accessToken') ||
+    localStorage.getItem('jwtToken') ||
+    localStorage.getItem('authToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import {
   ShieldCheck,
   Users,
@@ -886,6 +897,23 @@ const PermissionToggle: React.FC<{
   );
 };
 
+const BACKEND_ROLE_NAME_TO_KEY: Record<string, RoleKey> = {
+  'SUPER ADMIN': 'superAdmin',
+  'SUPER_ADMIN': 'superAdmin',
+  ADMIN: 'admin',
+  PM: 'pm',
+  'PROJECT MANAGER': 'pm',
+  'PROJECT_MANAGER': 'pm',
+  SCRUM: 'scrum',
+  'SCRUM MASTER': 'scrum',
+  'SCRUM_MASTER': 'scrum',
+  DEVELOPER: 'developer',
+  QA: 'qa',
+  'QA ENGINEER': 'qa',
+  'QA_ENGINEER': 'qa',
+  VIEWER: 'viewer',
+};
+
 export const SuperAdminRoles: React.FC = () => {
   const [selectedRole, setSelectedRole] =
     useState<RoleKey>('superAdmin');
@@ -893,7 +921,52 @@ export const SuperAdminRoles: React.FC = () => {
   const [permissions, setPermissions] =
     useState<Record<RoleKey, Permission[]>>(permissionsByRole);
 
+  const [roleIds, setRoleIds] = useState<Partial<Record<RoleKey, number>>>({});
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    axios
+      .get<Array<{ id?: number; name?: string; permissions?: Record<string, boolean> | Permission[] }>>(
+        apiUrl('/api/superadmin/roles'),
+        { headers: getAuthHeaders() }
+      )
+      .then((res) => {
+        if (!active || !Array.isArray(res.data)) return;
+        const idMap: Partial<Record<RoleKey, number>> = {};
+        setPermissions((prev) => {
+          const next = { ...prev };
+          for (const item of res.data) {
+            const rawName = (item.name || '').trim().toUpperCase();
+            const roleKey = BACKEND_ROLE_NAME_TO_KEY[rawName];
+            if (!roleKey || !(roleKey in next)) continue;
+            if (typeof item.id === 'number') {
+              idMap[roleKey] = item.id;
+            }
+            if (Array.isArray(item.permissions) && item.permissions.length > 0) {
+              next[roleKey] = item.permissions;
+            } else if (item.permissions && typeof item.permissions === 'object') {
+              const permMap = item.permissions as Record<string, boolean>;
+              next[roleKey] = next[roleKey].map((p) => ({
+                ...p,
+                read: permMap[`${p.id}.read`] ?? p.read,
+                create: permMap[`${p.id}.create`] ?? p.create,
+                edit: permMap[`${p.id}.edit`] ?? p.edit,
+                delete: permMap[`${p.id}.delete`] ?? p.delete,
+              }));
+            }
+          }
+          return next;
+        });
+        setRoleIds(idMap);
+      })
+      .catch((err) => {
+        console.error('Failed to load role permissions:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeRole = roles.find(
     (role) => role.key === selectedRole
@@ -920,12 +993,31 @@ export const SuperAdminRoles: React.FC = () => {
     setSaved(false);
   };
 
-  const savePermissions = () => {
-    setSaved(true);
-
-    setTimeout(() => {
-      setSaved(false);
-    }, 2000);
+  const savePermissions = async () => {
+    try {
+      const targetId = roleIds[selectedRole];
+      if (!targetId) {
+        return;
+      }
+      const flatPermissions: Record<string, boolean> = {};
+      for (const p of permissions[selectedRole]) {
+        flatPermissions[`${p.id}.read`] = p.read;
+        flatPermissions[`${p.id}.create`] = p.create;
+        flatPermissions[`${p.id}.edit`] = p.edit;
+        flatPermissions[`${p.id}.delete`] = p.delete;
+      }
+      await axios.put(
+        apiUrl(`/api/superadmin/roles/${targetId}`),
+        { permissions: flatPermissions },
+        { headers: getAuthHeaders() }
+      );
+      setSaved(true);
+      setTimeout(() => {
+        setSaved(false);
+      }, 2000);
+    } catch (err) {
+      console.error('Failed to save role permissions:', err);
+    }
   };
 
   return (

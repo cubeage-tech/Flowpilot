@@ -1,39 +1,9 @@
 package com.flowpilot.flowpilot.superadmin.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-@RestControllerAdvice
+/**
+ * Placeholder retained for backward reference; BadCredentialsException responses
+ * are handled centrally by {@link com.flowpilot.flowpilot.exception.GlobalExceptionHandler}
+ * and failed-login tracking runs via {@link com.flowpilot.flowpilot.superadmin.service.FailedLoginAttemptAspect}.
+ */
 public class LoginSecurityExceptionHandler {
-
-
-    @ExceptionHandler(BadCredentialsException.class)
-    public void handleBadCredentials(
-            BadCredentialsException exception,
-            HttpServletRequest request
-    ) {
-
-        /*
-         * We need the attempted email.
-         *
-         * Since the exception itself does not contain
-         * the email, we retrieve it from the request.
-         *
-         * The login endpoint sends JSON containing:
-         *
-         * {
-         *     "email": "...",
-         *     "password": "..."
-         * }
-         *
-         * However, the request body has already been consumed
-         * by @RequestBody, so we cannot reliably read it here.
-         *
-         * Therefore, we will NOT send the alert from this
-         * handler yet.
-         */
-    }
 }

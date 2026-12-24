@@ -35,12 +35,46 @@ export const ROLE_LABELS: Record<string, string> = {
   VIEWER: 'Viewer',
 };
 
+export const ROUTE_PATHS = {
+  LANDING: '/',
+  LOGIN: '/login',
+  DASHBOARD: '/dashboard',
+} as const;
+
+export const ROLE_DASHBOARD_PATHS: Record<UserRole, string> = {
+  [USER_ROLES.SUPER_ADMIN]: '/dashboard/super-admin',
+  [USER_ROLES.ADMIN]: '/dashboard/admin',
+  [USER_ROLES.PROJECT_MANAGER]: '/dashboard/pm',
+  [USER_ROLES.SCRUM_MASTER]: '/dashboard/scrum-master',
+  [USER_ROLES.DEVELOPER]: '/dashboard/developer',
+  [USER_ROLES.QA_ENGINEER]: '/dashboard/qa',
+  [USER_ROLES.VIEWER]: '/dashboard/viewer',
+};
+
+const ROLE_ALIASES: Record<string, UserRole> = {
+  SUPER_ADMIN: USER_ROLES.SUPER_ADMIN,
+  SUPER_ADMINISTRATOR: USER_ROLES.SUPER_ADMIN,
+  SUPERADMIN: USER_ROLES.SUPER_ADMIN,
+  ADMIN: USER_ROLES.ADMIN,
+  ADMINISTRATOR: USER_ROLES.ADMIN,
+  PROJECT_MANAGER: USER_ROLES.PROJECT_MANAGER,
+  PM: USER_ROLES.PROJECT_MANAGER,
+  SCRUM_MASTER: USER_ROLES.SCRUM_MASTER,
+  SCRUM: USER_ROLES.SCRUM_MASTER,
+  DEVELOPER: USER_ROLES.DEVELOPER,
+  QA_ENGINEER: USER_ROLES.QA_ENGINEER,
+  QA: USER_ROLES.QA_ENGINEER,
+  VIEWER: USER_ROLES.VIEWER,
+};
+
 /** Normalize role strings from backend tokens/responses to standard UserRole. */
 export function normalizeRole(role: string | null | undefined): string {
   if (!role) return '';
-  const clean = role.trim().toUpperCase().replace(/[-\s]+/g, '_');
-  if (clean.startsWith('ROLE_')) return clean.substring(5);
-  return clean;
+  let clean = role.trim().toUpperCase().replace(/[-\s]+/g, '_');
+  if (clean.startsWith('ROLE_')) {
+    clean = clean.substring(5);
+  }
+  return ROLE_ALIASES[clean] ?? clean;
 }
 
 /** Central API routes configuration mapping backend endpoints. */

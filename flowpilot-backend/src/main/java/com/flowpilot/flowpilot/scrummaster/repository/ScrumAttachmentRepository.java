@@ -13,4 +13,6 @@ public interface ScrumAttachmentRepository
     List<ScrumAttachment> findByTaskIdOrderByUploadedAtAsc(Long taskId);
 
     long countByTaskId(Long taskId);
+
+    void deleteByTaskId(Long taskId);
 }

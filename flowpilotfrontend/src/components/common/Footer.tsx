@@ -5,17 +5,17 @@ export const Footer: React.FC = () => {
   return (
     <footer className="bg-[#070a12] text-slate-400 py-16 px-6 border-t border-slate-900">
       <div className="max-w-[1240px] mx-auto">
-        
+
         {/* Main Footer Links Columns Grid */}
         <div className="grid grid-cols-2 md:grid-cols-6 gap-8 mb-16">
-          
+
           {/* Col 1 & 2: Brand Info */}
           <div className="col-span-2">
             <div className="flex items-center gap-2.5 mb-4">
               <div className="w-8 h-8 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center font-extrabold shadow-sm">
                 <LayoutGrid size={18} />
               </div>
-              <span className="font-black text-xl text-white tracking-tight">IPMT</span>
+              <span className="font-black text-xl text-white tracking-tight">Flowpilot</span>
             </div>
 
             <p className="text-xs text-slate-500 max-w-[260px] leading-relaxed mb-6 font-medium">
@@ -90,9 +90,9 @@ export const Footer: React.FC = () => {
         {/* Bottom Bar with Newsletter Subscription */}
         <div className="pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2 max-w-[360px] w-full">
-            <input 
-              type="email" 
-              placeholder="your@company.com" 
+            <input
+              type="email"
+              placeholder="your@company.com"
               className="bg-slate-900/90 border border-slate-800 rounded-full px-4 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 flex-1"
             />
             <button className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-full transition-all cursor-pointer shadow-xs">

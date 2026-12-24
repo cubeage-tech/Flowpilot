@@ -1,6 +1,9 @@
 package com.flowpilot.flowpilot.admin.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import java.util.List;
+import java.util.Map;
 
 @Entity
 @Table(name = "admin_settings")
@@ -42,6 +45,13 @@ public class AdminSettings {
 
     @Column(nullable = false)
     private boolean allowProfileChanges;
+
+    @JsonIgnore
+    @Column(name = "notifications_json", columnDefinition = "TEXT")
+    private String notificationsJson;
+
+    @Transient
+    private List<Map<String, Object>> notifications;
 
     public AdminSettings() {
     }
@@ -128,5 +138,21 @@ public class AdminSettings {
 
     public void setAllowProfileChanges(boolean allowProfileChanges) {
         this.allowProfileChanges = allowProfileChanges;
+    }
+
+    public String getNotificationsJson() {
+        return notificationsJson;
+    }
+
+    public void setNotificationsJson(String notificationsJson) {
+        this.notificationsJson = notificationsJson;
+    }
+
+    public List<Map<String, Object>> getNotifications() {
+        return notifications;
+    }
+
+    public void setNotifications(List<Map<String, Object>> notifications) {
+        this.notifications = notifications;
     }
 }

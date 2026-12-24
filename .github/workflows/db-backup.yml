@@ -1,0 +1,26 @@
+name: Daily Database Backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.DB_URL != '' }}
+    steps:
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run pg_dump
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+        run: pg_dump --no-owner --no-privileges "$DB_URL" > flowpilot_backup.sql
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flowpilot-db-backup-${{ github.run_id }}
+          path: flowpilot_backup.sql
+          retention-days: 14

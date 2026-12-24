@@ -191,6 +191,9 @@ export interface Card {
   overdue: boolean;
   subtaskCount?: number;
   completedSubtaskCount?: number;
+  projectId?: number | null;
+  workType?: string;
+  userStoryId?: string | null;
 }
 
 export interface Subtask {
@@ -198,6 +201,7 @@ export interface Subtask {
   taskId: number;
   title: string;
   completed: boolean;
+  status?: TaskStatus;
   assigneeId: number | null;
   assigneeName: string | null;
   assigneeInitials: string;
@@ -426,6 +430,9 @@ export interface TaskInput {
   clearEstimatedHours?: boolean;
   clearActualHours?: boolean;
   clearLabels?: boolean;
+  workType?: string;
+  userStoryId?: string | null;
+  projectId?: number | null;
 }
 
 export const createTask = (body: TaskInput) =>
@@ -770,6 +777,29 @@ export const deleteAttachment = (attachmentId: number) =>
 export const attachmentUrl = (attachment: Attachment): string =>
   apiUrl(attachment.downloadUrl);
 
+/** Downloads an attachment using the Bearer token and triggers browser save. */
+export const downloadAttachment = async (attachment: Attachment): Promise<void> => {
+  const token = localStorage.getItem('token');
+  const response = await fetch(attachmentUrl(attachment), {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined
+  });
+  if (!response.ok) {
+    throw new Error(`Download failed (${response.status})`);
+  }
+  const blob = await response.blob();
+  if (blob.size > 10 * 1024 * 1024) {
+    throw new Error('Downloaded attachment exceeds 10 MB limit');
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = attachment.fileName || 'attachment';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+};
+
 /**
  * Recognises expected "no sprint yet" 404 responses across Scrum Master modules.
  * This is the normal initial state for new projects/teams, not a fatal crash.
@@ -794,15 +824,26 @@ export const isNoActiveSprint = (message: string): boolean => {
 export const fetchSubtasks = (taskId: number) =>
   request<Subtask[]>(`/subtasks/task/${taskId}`);
 
-export const createSubtask = (taskId: number, title: string, assigneeId?: number | null) =>
+export const createSubtask = (
+  taskId: number,
+  title: string,
+  assigneeId?: number | null,
+  status?: TaskStatus
+) =>
   request<Subtask>(`/subtasks/task/${taskId}`, {
     method: 'POST',
-    body: JSON.stringify({ title, assigneeId: assigneeId ?? null })
+    body: JSON.stringify({ title, assigneeId: assigneeId ?? null, status: status ?? 'TODO' })
   });
 
 export const updateSubtask = (
   subtaskId: number,
-  body: { title?: string; completed?: boolean; assigneeId?: number | null; unassign?: boolean }
+  body: {
+    title?: string;
+    completed?: boolean;
+    status?: TaskStatus;
+    assigneeId?: number | null;
+    unassign?: boolean;
+  }
 ) =>
   request<Subtask>(`/subtasks/${subtaskId}`, {
     method: 'PATCH',

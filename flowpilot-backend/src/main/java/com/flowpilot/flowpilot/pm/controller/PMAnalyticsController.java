@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.flowpilot.flowpilot.pm.model.PMTask;
+import com.flowpilot.flowpilot.pm.dto.PMAnalyticsTaskDto;
 import com.flowpilot.flowpilot.pm.service.PMAnalyticsService;
 
 @RestController
@@ -22,7 +22,7 @@ public class PMAnalyticsController {
     }
 
     @GetMapping("/tasks")
-    public List<PMTask> getAnalyticsTasks() {
+    public List<PMAnalyticsTaskDto> getAnalyticsTasks() {
         return analyticsService.getAnalyticsTasks();
     }
 }

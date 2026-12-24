@@ -66,12 +66,45 @@ const fetchWithRetry = async (
 };
 
 const DeveloperTimeLog: React.FC = () => {
-  const [selectedTask, setSelectedTask] = useState(
-    "T-040 — Design system component library"
-  );
+  const [taskOptions, setTaskOptions] = useState<string[]>([]);
+  const [selectedTask, setSelectedTask] = useState("");
 
   const [hours, setHours] = useState("2.5");
   const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const token =
+      localStorage.getItem("token") ||
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("jwtToken") ||
+      localStorage.getItem("authToken");
+    fetch(apiUrl("/api/developer/tasks"), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        const options = list
+          .map((t: any) => {
+            const key = t.taskKey || (t.id ? `T-${t.id}` : "");
+            const title = t.title || t.name || "Untitled Task";
+            return key ? `${key} — ${title}` : title;
+          })
+          .filter(Boolean);
+        setTaskOptions(options);
+        if (options.length > 0) {
+          setSelectedTask((prev) => prev || options[0]);
+        }
+      })
+      .catch(() => {
+        if (active) setTaskOptions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [entries, setEntries] = useState<TimeEntry[]>([]);
 const [weeklyTotal, setWeeklyTotal] = useState(0);
@@ -244,14 +277,15 @@ useEffect(() => {
                 onChange={(e) => setSelectedTask(e.target.value)}
                 className="h-11 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm text-gray-700 outline-none transition focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
               >
-                <option>
-                  T-040 — Design system component library
-                </option>
-                <option>
-                  T-044 — Mobile responsive layout
-                </option>
-                <option>T-046 — JWT token refresh logic</option>
-                <option>T-049 — Kanban drag & drop</option>
+                {taskOptions.length === 0 ? (
+                  <option value="">No assigned tasks available</option>
+                ) : (
+                  taskOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 

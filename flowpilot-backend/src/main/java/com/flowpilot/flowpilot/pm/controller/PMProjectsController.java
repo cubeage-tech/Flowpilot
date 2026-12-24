@@ -2,6 +2,7 @@ package com.flowpilot.flowpilot.pm.controller;
 
 import com.flowpilot.flowpilot.pm.dto.PMProjectDto;
 import com.flowpilot.flowpilot.pm.service.PMProjectsService;
+import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -64,7 +65,7 @@ public class PMProjectsController {
 
     @PostMapping
     public ResponseEntity<PMProjectDto> createProject(
-            @RequestBody PMProjectDto project) {
+            @Valid @RequestBody PMProjectDto project) {
 
         PMProjectDto savedProject =
                 projectService.createProject(project);
@@ -81,7 +82,7 @@ public class PMProjectsController {
     @PutMapping("/{id}")
     public ResponseEntity<PMProjectDto> updateProject(
             @PathVariable Long id,
-            @RequestBody PMProjectDto project) {
+            @Valid @RequestBody PMProjectDto project) {
 
         return ResponseEntity.ok(
                 projectService.updateProject(id, project)

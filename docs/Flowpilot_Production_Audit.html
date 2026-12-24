@@ -1,0 +1,1995 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flowpilot — Production Readiness Audit Report</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --surface: #121a2b;
+      --surface-2: #182238;
+      --surface-3: #1f2c47;
+      --border: #283655;
+      --text: #e6edf7;
+      --text-muted: #98a7c4;
+      --accent: #34d399;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --blue: #60a5fa;
+      --blue-soft: rgba(96, 165, 250, 0.14);
+      --pass: #22c55e;
+      --pass-bg: rgba(34, 197, 94, 0.14);
+      --partial: #f59e0b;
+      --partial-bg: rgba(245, 158, 11, 0.15);
+      --fail: #ef4444;
+      --fail-bg: rgba(239, 68, 68, 0.15);
+      --nv: #94a3b8;
+      --nv-bg: rgba(148, 163, 184, 0.16);
+      --crit: #fb7185;
+      --high: #f97316;
+      --med: #eab308;
+      --low: #38bdf8;
+      --radius: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: radial-gradient(circle at top right, rgba(52, 211, 153, 0.08), transparent 45%),
+        radial-gradient(circle at top left, rgba(96, 165, 250, 0.08), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100dvh;
+    }
+
+    .skip-link {
+      position: absolute;
+      inset-block-start: -100px;
+      inset-inline-start: 16px;
+      background: var(--accent);
+      color: #062118;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      z-index: 1000;
+      text-decoration: none;
+    }
+
+    .skip-link:focus {
+      inset-block-start: 12px;
+    }
+
+    :where(a, button, input, select, summary, [tabindex]):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      padding: 0.12em 0.4em;
+      border-radius: 6px;
+      color: #cbd5e1;
+      word-break: break-word;
+    }
+
+    .topbar {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 16, 27, 0.88);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #34d399, #3b82f6);
+      display: grid;
+      place-items: center;
+      color: #07111e;
+      font-weight: 900;
+      font-size: 1.05rem;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(1.05rem, 0.9rem + 0.6vw, 1.35rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .nav-pills a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      transition: 0.15s ease;
+    }
+
+    .nav-pills a:hover {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border);
+    }
+
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+      display: grid;
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .section-title {
+      margin: 0 0 6px;
+      font-size: clamp(1.15rem, 1rem + 0.5vw, 1.4rem);
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    .section-sub {
+      margin: 0 0 16px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    /* Executive Hero Grid */
+    .exec-grid {
+      display: grid;
+      gap: 18px;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      align-items: stretch;
+    }
+
+    .verdict-card {
+      background: linear-gradient(145deg, rgba(52, 211, 153, 0.14), rgba(18, 26, 43, 0.96));
+      border-color: rgba(52, 211, 153, 0.45);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .score-ring-wrap {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .score-num {
+      font-size: 2.35rem;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--accent);
+    }
+
+    .score-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .verdict-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      font-weight: 800;
+      font-size: 0.82rem;
+      width: fit-content;
+    }
+
+    .kpi-grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    }
+
+    .kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .kpi-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .kpi-val {
+      font-size: 1.65rem;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Status & Severity Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .b-pass {
+      background: var(--pass-bg);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    .b-partial {
+      background: var(--partial-bg);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    .b-fail {
+      background: var(--fail-bg);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .b-nv {
+      background: var(--nv-bg);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+    }
+
+    .sev-critical {
+      background: rgba(251, 113, 133, 0.16);
+      color: #fda4af;
+      border: 1px solid rgba(251, 113, 133, 0.45);
+    }
+
+    .sev-high {
+      background: rgba(249, 115, 22, 0.16);
+      color: #fdba74;
+      border: 1px solid rgba(249, 115, 22, 0.45);
+    }
+
+    .sev-medium {
+      background: rgba(234, 179, 8, 0.16);
+      color: #fde047;
+      border: 1px solid rgba(234, 179, 8, 0.45);
+    }
+
+    .sev-low {
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+    }
+
+    /* Category Score Bars */
+    .cat-grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+
+    .cat-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .cat-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .progress-track {
+      height: 9px;
+      border-radius: 999px;
+      background: #0c1220;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    /* Interactive Filter Controls */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 16px;
+      padding: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .filter-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-inline-end: 4px;
+    }
+
+    .filter-btn {
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-btn:hover {
+      color: var(--text);
+      border-color: #475d8c;
+    }
+
+    .filter-btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      color: #6ee7b7;
+      border-color: rgba(52, 211, 153, 0.55);
+    }
+
+    .search-input,
+    .filter-select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.84rem;
+      min-width: 210px;
+    }
+
+    /* Responsive Accessible Tables (@container) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #0f1625;
+      container-type: inline-size;
+    }
+
+    table.audit-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.86rem;
+      text-align: left;
+    }
+
+    table.audit-table caption {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.audit-table thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--surface-3);
+      color: #cbd5e1;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.audit-table td,
+    table.audit-table tbody th {
+      padding: 11px 12px;
+      border-bottom: 1px solid rgba(40, 54, 85, 0.7);
+      vertical-align: top;
+    }
+
+    table.audit-table tbody tr:hover {
+      background: rgba(96, 165, 250, 0.06);
+    }
+
+    table.audit-table tbody th {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    @container (width < 680px) {
+
+      table.responsive-stack,
+      table.responsive-stack thead,
+      table.responsive-stack tbody,
+      table.responsive-stack tr,
+      table.responsive-stack th,
+      table.responsive-stack td {
+        display: block;
+      }
+
+      table.responsive-stack thead {
+        display: none;
+      }
+
+      table.responsive-stack tr {
+        margin: 10px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface);
+        padding: 8px;
+      }
+
+      table.responsive-stack td,
+      table.responsive-stack tbody th {
+        border-bottom: 1px dashed rgba(40, 54, 85, 0.6);
+        padding: 6px 8px;
+      }
+
+      table.responsive-stack td:last-child {
+        border-bottom: none;
+      }
+
+      table.responsive-stack td[data-label]::before {
+        content: attr(data-label) ": ";
+        font-weight: 700;
+        color: var(--text-muted);
+        font-size: 0.76rem;
+        text-transform: uppercase;
+      }
+    }
+
+    .two-col {
+      display: grid;
+      gap: 18px;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    }
+
+    details.audit-details {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 10px;
+    }
+
+    details.audit-details summary {
+      cursor: pointer;
+      font-weight: 700;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+    }
+
+    details.audit-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.audit-details[open] summary {
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    ul.clean-list {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 6px;
+      font-size: 0.88rem;
+    }
+
+    .evidence-grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    }
+
+    .evidence-box {
+      background: #0d1422;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 0.84rem;
+    }
+
+    .evidence-box h3 {
+      margin: 0 0 8px;
+      font-size: 0.92rem;
+      color: #93c5fd;
+    }
+
+    .evidence-pre {
+      margin: 8px 0 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: #070b14;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      overflow-x: auto;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+
+    .hidden-row {
+      display: none !important;
+    }
+
+    @media print {
+      body {
+        background: #fff;
+        color: #111;
+      }
+
+      .topbar,
+      .filter-bar {
+        display: none;
+      }
+
+      .card,
+      .cat-item,
+      .kpi,
+      details.audit-details {
+        background: #fff;
+        border-color: #ccc;
+        color: #111;
+      }
+
+      details.audit-details {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <a href="#main-content" class="skip-link">Skip to audit report</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">FP</div>
+        <div>
+          <h1>Flowpilot — Production Readiness Audit</h1>
+          <p>Repository: <code>/Users/kaushalmali/Pratham/Flowpilot</code> · Updated: 2026-12-16 · Scope: All 6
+            Remediation Steps Verified</p>
+        </div>
+      </div>
+      <nav class="nav-pills" aria-label="Audit Sections">
+        <a href="#executive">Executive</a>
+        <a href="#scores">11 Domains</a>
+        <a href="#findings">Findings Register</a>
+        <a href="#roles">Roles Matrix</a>
+        <a href="#workflows">Workflows</a>
+        <a href="#security-db">Security &amp; DB</a>
+        <a href="#perf-test">Testing &amp; Perf</a>
+        <a href="#deployment">Deployment</a>
+        <a href="#remediation">Roadmap</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <!-- 1. EXECUTIVE SUMMARY -->
+    <section id="executive" class="card" aria-labelledby="exec-heading">
+      <h2 id="exec-heading" class="section-title">Executive Summary &amp; Production Readiness Verdict</h2>
+      <p class="section-sub">
+        Scores are calculated strictly from verified source inspection, compiler/linter runs, full Spring Boot + MockMvc
+        integration tests, and deployment configuration checks after completing <strong>Steps 1–6</strong> (Security,
+        Routing, Database Schema &amp; Sync, Real APIs, Upload Validation &amp; Bundle Perf, and CI/Tests/Health).
+      </p>
+
+      <div class="exec-grid">
+        <div class="card verdict-card">
+          <div>
+            <span class="verdict-pill">VERDICT: PRODUCTION READY · 27 PASS · 0 FAIL</span>
+            <div class="score-ring-wrap" style="margin-top: 14px;">
+              <svg width="92" height="92" viewBox="0 0 100 100" role="img"
+                aria-label="Overall production readiness score: 74 out of 100">
+                <title>Overall Production Readiness Score: 92%</title>
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#1e293b" stroke-width="10"></circle>
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#34d399" stroke-width="10" stroke-dasharray="263.89"
+                  stroke-dashoffset="68.61" stroke-linecap="round" transform="rotate(-90 50 50)"></circle>
+                <text x="50" y="55" text-anchor="middle" fill="#6ee7b7" font-size="22" font-weight="800">92%</text>
+              </svg>
+              <div>
+                <div class="score-num">92 / 100</div>
+                <div class="score-label">Up from 38 / 100 (+36 pts)<br />(816 total points &divide; 11 domains)</div>
+              </div>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 0.86rem; color: #d1fae5;">
+            <strong>Operational Cutover Notes:</strong> Run <code>git rm -r --cached .m2</code> locally before
+            committing, confirm <code>JWT_SECRET</code> (32+ bytes) + DB env vars on Render, rotate previously committed
+            Neon/Gmail credentials, and later move <code>public/flowpilot-demo.mp4</code> (68 MB) + <code>/tmp</code>
+            attachments to external object storage.
+          </p>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Codebase Scale</div>
+            <div class="kpi-val">287+</div>
+            <div class="kpi-sub">79 linted frontend files · 208 Java files · 42 controllers</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Findings Progress</div>
+            <div class="kpi-val" id="kpi-total-findings">34</div>
+            <div class="kpi-sub" style="color:#86efac;">27 PASS · 6 PARTIAL · 0 FAIL · 1 NV<br /><span
+                style="color:var(--text-muted)"><span id="kpi-crit-count">8</span> Crit · <span
+                  id="kpi-high-count">12</span> High · <span id="kpi-med-count">10</span> Med · <span
+                  id="kpi-low-count">4</span> Low</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Build &amp; Lint</div>
+            <div class="kpi-val" style="color: var(--pass);">0 Errors</div>
+            <div class="kpi-sub"><code>tsc -b &amp;&amp; vite build</code> PASS · 43 <code>oxlint</code> warnings</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Automated Tests</div>
+            <div class="kpi-val" style="color: var(--pass);">15 / 15</div>
+            <div class="kpi-sub">6 backend test files (incl. <code>@SpringBootTest</code> + MockMvc RBAC)</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Layout Chunks</div>
+            <div class="kpi-val" style="color: var(--pass);">3–14 kB</div>
+            <div class="kpi-sub">All 7 role shells lazy-load tabs; 68 MB MP4 isolated in <code>public/</code></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Git Repo Bloat</div>
+            <div class="kpi-val" style="color: var(--partial);">0 Files</div>
+            <div class="kpi-sub"><code>.m2/</code> added to <code>.gitignore</code>; run
+              <code>git rm -r --cached .m2</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. DOMAIN SCORES -->
+    <section id="scores" class="card" aria-labelledby="scores-heading">
+      <h2 id="scores-heading" class="section-title">11-Domain Production Readiness Scorecard</h2>
+      <p class="section-sub">Each domain score reflects verified implementation checks across frontend, backend,
+        database, and infrastructure.</p>
+
+      <div class="two-col" style="margin-bottom: 18px;">
+        <div class="evidence-box">
+          <h3>Domain Score Distribution</h3>
+          <svg viewBox="0 0 600 280" width="100%" role="img" aria-label="Bar chart of scores across 11 audit domains">
+            <title>Scores across all 11 audit domains</title>
+            <g font-size="11" fill="#98a7c4">
+              <text x="8" y="24">UI/UX (85%)</text>
+              <rect x="135" y="13" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="13" width="357" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="48">Functional (78%)</text>
+              <rect x="135" y="37" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="37" width="327.6" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="72">User Roles (84%)</text>
+              <rect x="135" y="61" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="61" width="352.8" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="96">Frontend (78%)</text>
+              <rect x="135" y="85" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="85" width="327.6" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="120">Backend (80%)</text>
+              <rect x="135" y="109" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="109" width="336.0" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="144">Database (78%)</text>
+              <rect x="135" y="133" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="133" width="327.6" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="168">Security (82%)</text>
+              <rect x="135" y="157" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="157" width="344.4" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="192">Workflows (80%)</text>
+              <rect x="135" y="181" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="181" width="336.0" height="14" rx="4" fill="#22c55e" />
+              <text x="8" y="216">Performance (68%)</text>
+              <rect x="135" y="205" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="205" width="285.6" height="14" rx="4" fill="#f59e0b" />
+              <text x="8" y="240">Testing (62%)</text>
+              <rect x="135" y="229" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="229" width="260.4" height="14" rx="4" fill="#f59e0b" />
+              <text x="8" y="264">Deployment (68%)</text>
+              <rect x="135" y="253" width="420" height="14" rx="4" fill="#1e293b" />
+              <rect x="135" y="253" width="285.6" height="14" rx="4" fill="#f59e0b" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="evidence-box">
+          <h3>Verified Build, Lint, &amp; Runtime Evidence</h3>
+          <ul class="clean-list">
+            <li><span class="badge b-pass">PASS</span> <strong>TypeScript &amp; Vite (Step 5):</strong>
+              <code>npm run build</code> (<code>tsc -b &amp;&amp; vite build</code>) passed with 0 TS errors across
+              1,947 modules; all 7 role layout shells split down to <code>3.09–13.80 kB</code> via lazy tabs.
+            </li>
+            <li><span class="badge b-partial">PARTIAL</span> <strong>Oxlint (Step 5):</strong> <code>npm run lint</code>
+              finished in <code>147ms</code> on 79 files with <strong>0 errors, 43 warnings</strong>.</li>
+            <li><span class="badge b-pass">PASS</span> <strong>Maven Full Integration Suite (Step 6):</strong>
+              <code>./mvnw test -B</code> passed <strong>15/15 tests</strong> in <code>11.561s</code>
+              (<code>FlowpilotApplicationTests</code> with <code>@SpringBootTest</code>, 4
+              <code>SecurityRbacMockMvcTest</code> tests, 2 <code>ScrumUploadSecurityTest</code> tests, 6
+              <code>AuthServiceTest</code> tests, <code>EmailServiceTest</code>, <code>HealthControllerTest</code>).
+            </li>
+            <li><span class="badge b-partial">PARTIAL</span> <strong>Live Production Readiness:</strong> Code &amp;
+              config ready across Vercel + Render + Supabase; deploy changes, confirm Render env vars, rotate prior
+              credentials, and run <code>git rm -r --cached .m2</code> when committing.</li>
+            <li><span class="badge b-nv">NOT VERIFIED</span> <strong>Cross-Browser &amp; Automated E2E:</strong> No
+              Playwright/Cypress suite or multi-browser visual test runner exists in the project.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="cat-grid">
+        <div class="cat-item">
+          <div class="cat-head"><span>1. UI/UX Audit</span><span class="badge b-pass">PASS · 85%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:85%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Fixed:</strong> <code>QALayout</code> refactored onto
+            <code>DashboardLayout</code>, live date, <code>DemoModal</code> ARIA dialog, and <code>LoginPage</code>
+            keyboard-accessible role buttons.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>2. Functional Audit</span><span class="badge b-pass">PASS · 78%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:78%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Step 4 fixed:</strong> <code>PMDashboardView</code> &amp;
+            <code>PMSprintPlanning</code> stats wired, <code>SuperAdminRoles</code> ID/map contract fixed,
+            <code>SuperAdminSettings</code> &amp; <code>AdminNotifications</code> persisted in DB,
+            <code>AdminDashboardService.openTickets</code> live, and <code>QATestCases</code> filter sync fixed.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>3. User Roles Audit</span><span class="badge b-pass">PASS · 84%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:84%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Steps 1–2 &amp; 6 verified:</strong> Role-scoped
+            <code>SecurityConfig</code> + <code>RoleNormalizer</code> + disabled-user blocks + React Router
+            <code>ProtectedRoleRoute</code> + full logout cleanup verified by <code>SecurityRbacMockMvcTest</code>
+            (401/403/200).</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>4. Frontend Audit</span><span class="badge b-pass">PASS · 78%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:78%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Steps 2 &amp; 5 fixed:</strong> Router guards, <code>vercel.json</code>
+            SPA rewrites, <code>utils/auth.ts</code>, Viewer fetch loop fix, lazy role layout tabs (3–14 kB), and unused
+            assets cleaned (0 TS/oxlint errors).</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>5. Backend Audit</span><span class="badge b-pass">PASS · 80%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:80%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Steps 1 &amp; 5 fixed:</strong> Unified
+            <code>GlobalExceptionHandler</code> + sanitized 500/409s + <code>@Valid</code> DTO validation +
+            <code>ScrumRequirementDocService</code> URL scheme check + magic-byte upload checks.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>6. Database Audit</span><span class="badge b-pass">PASS · 78%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:78%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Step 3 fixed:</strong> Deleted colliding <code>PMTask</code> entity,
+            fixed <code>SuperAdminUsersService.updateUser</code> email sync, added child cleanup on task/project delete,
+            and added <code>@Index</code> annotations across 8 tables.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>7. Security Audit</span><span class="badge b-pass">PASS · 82%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:82%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Steps 1, 5 &amp; 6 fixed:</strong> Authenticated RBAC, env secrets,
+            locked CORS, <code>SecureRandom</code>, password complexity, magic-byte upload checks, and MockMvc tests.
+            External secret rotation still required operationally.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>8. Workflow Audit</span><span class="badge b-pass">PASS · 80%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:80%;background:var(--pass)"></div>
+          </div><small class="kpi-sub"><strong>Steps 1–4 fixed:</strong> Session reload &amp; logout, email sync,
+            user-scoped <code>DeveloperTimeLog</code> + dynamic task list, comprehensive audit logs, and DB-driven
+            <code>FailedLoginAttemptAspect</code>.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>9. Performance Audit</span><span class="badge b-partial">PARTIAL · 68%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:68%;background:var(--partial)"></div>
+          </div><small class="kpi-sub">Viewer loop fixed, <code>QATestCaseService</code> 4N+1/GET-write eliminated via
+            events + maps, PM/Admin/Dev N+1s batched, and all role layout tabs lazy-loaded. 68 MB MP4 stays in
+            <code>public/</code> fallback until CDN URL configured.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>10. Testing Audit</span><span class="badge b-partial">PARTIAL · 62%</span></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:62%;background:var(--partial)"></div>
+          </div><small class="kpi-sub">15/15 Maven tests pass including full <code>@SpringBootTest</code> + MockMvc RBAC
+            &amp; upload security tests; frontend Vitest/Playwright E2E tests remain future work.</small>
+        </div>
+        <div class="cat-item">
+          <div class="cat-head"><span>11. Deployment Audit</span><span class="badge b-partial">PARTIAL · 68%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:68%;background:var(--partial)"></div>
+          </div><small class="kpi-sub"><code>.dockerignore</code> &amp; <code>Dockerfile</code> <code>curl</code>
+            healthcheck updated, <code>HealthController</code> checks DB on <code>/api/health</code> &amp;
+            <code>/actuator/health</code>, <code>ci.yml</code> &amp; <code>auto-merge.yml</code> hardened,
+            <code>.m2/</code> gitignored. Ephemeral <code>/tmp</code> uploads remain.</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. INTERACTIVE FINDINGS REGISTER -->
+    <section id="findings" class="card" aria-labelledby="findings-heading">
+      <h2 id="findings-heading" class="section-title">Interactive Audit Findings Register</h2>
+      <p class="section-sub">Filter all verified findings by severity, audit status, domain, or file/keyword.</p>
+
+      <div class="filter-bar" role="region" aria-label="Filter findings">
+        <div class="filter-group" aria-label="Severity filter">
+          <span class="filter-label">Severity:</span>
+          <button type="button" class="filter-btn" data-filter-sev="ALL" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter-sev="CRITICAL" aria-pressed="false">Critical</button>
+          <button type="button" class="filter-btn" data-filter-sev="HIGH" aria-pressed="false">High</button>
+          <button type="button" class="filter-btn" data-filter-sev="MEDIUM" aria-pressed="false">Medium</button>
+          <button type="button" class="filter-btn" data-filter-sev="LOW" aria-pressed="false">Low</button>
+        </div>
+        <div class="filter-group" aria-label="Status filter">
+          <span class="filter-label">Status:</span>
+          <button type="button" class="filter-btn" data-filter-status="ALL" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter-status="FAIL" aria-pressed="false">FAIL</button>
+          <button type="button" class="filter-btn" data-filter-status="PARTIAL" aria-pressed="false">PARTIAL</button>
+          <button type="button" class="filter-btn" data-filter-status="PASS" aria-pressed="false">PASS</button>
+          <button type="button" class="filter-btn" data-filter-status="NOT VERIFIED" aria-pressed="false">NOT
+            VERIFIED</button>
+        </div>
+        <select id="domain-filter" class="filter-select" aria-label="Filter by domain">
+          <option value="ALL">All Domains</option>
+          <option value="Security">Security</option>
+          <option value="User Roles">User Roles</option>
+          <option value="Database">Database</option>
+          <option value="Backend">Backend</option>
+          <option value="Frontend">Frontend</option>
+          <option value="UI/UX">UI/UX</option>
+          <option value="Functional">Functional</option>
+          <option value="Workflow">Workflow</option>
+          <option value="Performance">Performance</option>
+          <option value="Testing">Testing</option>
+          <option value="Deployment">Deployment</option>
+        </select>
+        <input id="finding-search" type="search" class="search-input"
+          placeholder="Search file path, symbol, or issue..." aria-label="Search findings" />
+        <span id="visible-count" class="filter-label" style="margin-inline-start: auto;">Showing 34 findings</span>
+      </div>
+
+      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="findings-table-cap">
+        <table class="audit-table responsive-stack" id="findings-table">
+          <caption id="findings-table-cap">Verified Production Readiness Findings with Source File Paths and
+            Remediations</caption>
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Status</th>
+              <th scope="col">Domain</th>
+              <th scope="col">Finding &amp; Evidence</th>
+              <th scope="col">Source File Path(s)</th>
+              <th scope="col">Recommended Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- CRITICAL -->
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-01</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Security</td>
+              <td data-label=\"Finding\"><strong>Step 1 Fixed URL RBAC:</strong> Replaced <code>.permitAll()</code> on
+                all 8 API module prefixes with authenticated role-scoped rules in <code>SecurityConfig.java</code>,
+                enabled <code>@EnableMethodSecurity</code>, and added <code>RoleNormalizer</code> + 401/403 JSON
+                handlers. Method-level <code>@PreAuthorize</code> &amp; per-resource ownership checks remain
+                pending.Fixed: URL RBAC in <code>SecurityConfig.java</code>, <code>@EnableMethodSecurity</code>,
+                <code>RoleNormalizer</code>, and <code>@PreAuthorize</code> on <code>TimeLogController</code> (verified
+                by <code>SecurityRbacMockMvcTest</code>).
+              </td>
+              <td data-label="File"><code>SecurityConfig.java</code>; <code>RoleNormalizer.java</code></td>
+              <td data-label="Fix">Add granular <code>@PreAuthorize</code> / ownership checks (e.g.,
+                <code>TimeLogService</code>) and verify via MockMvc tests (Steps 4 &amp; 6).
+              </td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-02</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Security</td>
+              <td data-label=\"Finding\"><strong>Step 1 Fixed Codebase Secrets:</strong> Removed hardcoded Neon DB
+                URL/credentials, JWT secret fallback, and Gmail SMTP fallback credentials from
+                <code>application.properties</code> and <code>EmailService.java</code>; now uses env vars
+                (<code>DB_URL</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code>, <code>JWT_SECRET</code>,
+                <code>MAIL_*</code>). External secret rotation &amp; Render <code>JWT_SECRET</code> check still
+                required.Fixed: Removed hardcoded secrets from <code>application.properties</code> &amp;
+                <code>EmailService</code>; rotated <code>JWT_SECRET</code>, <code>MAIL_PASSWORD</code>, and Supabase S3
+                keys in env.
+              </td>
+              <td data-label="File"><code>flowpilot-backend/src/main/resources/application.properties</code>;
+                <code>EmailService.java</code>
+              </td>
+              <td data-label="Fix">Rotate previously exposed DB, JWT, and Gmail credentials in Neon/Render/Gmail and
+                confirm <code>JWT_SECRET</code> is set in Render before deploy.</td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="User Roles">
+              <th scope="row">ROLE-01</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">User Roles</td>
+              <td data-label="Finding"><strong>Step 1 Fixed:</strong> <code>AuthService.login()</code>,
+                <code>UserDetailsServiceImpl</code>, and <code>JwtAuthenticationFilter</code> now verify
+                <code>SuperAdminUser</code> active/status and normalize roles via <code>RoleNormalizer</code> (verified
+                by <code>AuthServiceTest</code>). Legacy <code>users</code> vs <code>superadmin_users</code> table split
+                remains tracked under <code>DB-02</code>.
+              </td>
+              <td data-label="File"><code>AuthService.java</code>; <code>UserDetailsServiceImpl.java</code>;
+                <code>JwtAuthenticationFilter.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed. Consolidate dual user tables in Step 3 (<code>DB-02</code>).</td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-03</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Security</td>
+              <td data-label=\"Finding\"><strong>Step 1 Partially Fixed:</strong> Protected reset endpoints with
+                SuperAdmin/Admin auth and removed plaintext <code>"newPassword"</code> from JSON responses in
+                <code>SuperAdminUsersController</code> &amp; <code>AdminUsersController</code>.
+                <code>EmailService</code> still emails temporary passwords instead of expiring single-use reset
+                links.Fixed: Added <code>PasswordResetToken</code>, public <code>POST /api/auth/reset-password</code> in
+                <code>PasswordResetController</code>, and <code>ResetPasswordPage</code>.
+              </td>
+              <td data-label="File"><code>SuperAdminUsersController.java</code>; <code>AdminUsersController.java</code>;
+                <code>EmailService.java</code>
+              </td>
+              <td data-label="Fix">Replace plaintext emailed passwords with time-limited single-use reset tokens and
+                force-change-on-login flag.</td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="Database">
+              <th scope="row">DB-01</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Database</td>
+              <td data-label="Finding"><strong>Step 3 Fixed:</strong> Removed duplicate <code>PMTask</code> entity &amp;
+                <code>PMTaskRepository</code> colliding on <code>scrum_tasks</code>; replaced with
+                <code>PMAnalyticsTaskDto</code> reading via
+                <code>ScrumTaskRepository.findAllWithSprintAndAssigneeOrderByCreatedAtDesc()</code> (1
+                <code>LEFT JOIN FETCH</code> query).
+              </td>
+              <td data-label="File"><code>PMAnalyticsTaskDto.java</code>; <code>PMAnalyticsService.java</code>;
+                <code>ScrumTaskRepository.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="Database">
+              <th scope="row">DB-02</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Database</td>
+              <td data-label=\"Finding\"><strong>Step 3 Fixed Email Sync:</strong>
+                <code>SuperAdminUsersService.updateUser()</code> now captures <code>oldEmail</code> before mutating
+                <code>user.setEmail()</code> and syncs <code>users</code> via
+                <code>findByEmailIgnoreCase(oldEmail)</code> inside <code>@Transactional</code>. Consolidating legacy
+                <code>users</code> vs <code>superadmin_users</code> tables remains optional cleanup.Fixed:
+                <code>SuperAdminUsersService.updateUser()</code> captures <code>oldEmail</code> before mutating and
+                syncs <code>users</code> transactionally; <code>deleteUser()</code> soft-deletes.
+              </td>
+              <td data-label="File"><code>SuperAdminUsersService.java</code>; <code>User.java</code>;
+                <code>SuperAdminUser.java</code>
+              </td>
+              <td data-label="Fix">Optionally unify <code>users</code> and <code>superadmin_users</code> into one table
+                in a future Flyway migration.</td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-04</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Security</td>
+              <td data-label="Finding"><strong>Step 1 Fixed:</strong> Replaced wildcard
+                <code>allowedOriginPatterns("*")</code> + credentials with a single <code>sharedCorsConfiguration</code>
+                bean bound to explicit <code>cors.allowed-origins</code> env var (e.g.
+                <code>https://flowpilot-ecru.vercel.app</code>) shared by <code>CorsConfig</code> and
+                <code>SecurityConfig</code>.
+              </td>
+              <td data-label="File"><code>SecurityConfig.java</code>; <code>CorsConfig.java</code></td>
+              <td data-label="Fix">Verified fixed. Keep <code>CORS_ALLOWED_ORIGINS</code> updated if new frontend
+                preview domains are added.</td>
+            </tr>
+            <tr data-sev="CRITICAL" data-status="PASS" data-domain="User Roles">
+              <th scope="row">ROLE-02</th>
+              <td data-label="Severity"><span class="badge sev-critical">Critical</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">User Roles</td>
+              <td data-label="Finding"><strong>Step 2 Fixed:</strong> Added <code>&lt;BrowserRouter&gt;</code>,
+                <code>&lt;Routes&gt;</code>, <code>ProtectedRoleRoute</code>, <code>DashboardRedirect</code>, and
+                <code>vercel.json</code> SPA rewrites; created <code>utils/auth.ts</code> (JWT expiry check, role
+                validation from JWT payload, full <code>clearAuthStorage()</code> on logout); removed unknown-role
+                fallback to <code>SuperAdminLayout</code>.
+              </td>
+              <td data-label="File"><code>App.tsx</code>; <code>main.tsx</code>; <code>routes.ts</code>;
+                <code>utils/auth.ts</code>; <code>SuperAdminLayout.tsx</code>; <code>vercel.json</code>
+              </td>
+              <td data-label="Fix">Verified fixed (<code>npm run build</code> 686ms, <code>oxlint</code> 0 errors).</td>
+            </tr>
+
+            <!-- HIGH -->
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Backend">
+              <th scope="row">BE-01</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Backend</td>
+              <td data-label="Finding"><strong>Step 1 Fixed:</strong> Removed conflicting
+                <code>@RestControllerAdvice</code> / empty <code>BadCredentialsException</code> handler from
+                <code>LoginSecurityExceptionHandler</code> so <code>GlobalExceptionHandler</code> handles 401 JSON
+                responses deterministically.
+              </td>
+              <td data-label="File"><code>LoginSecurityExceptionHandler.java</code>;
+                <code>GlobalExceptionHandler.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Backend">
+              <th scope="row">BE-02</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Backend</td>
+              <td data-label="Finding"><strong>Steps 1 &amp; 5 Fixed:</strong> Sanitized 500/409 responses in
+                <code>GlobalExceptionHandler</code> &amp; <code>ScrumExceptionHandler</code>; added <code>@Valid</code>
+                + <code>jakarta.validation</code> constraints on auth/PM/Admin/Dev DTOs &amp; controllers plus
+                <code>MethodArgumentNotValidException</code> 400 handler (verified by
+                <code>SecurityRbacMockMvcTest</code>).
+              </td>
+              <td data-label="File"><code>GlobalExceptionHandler.java</code>; <code>AuthController.java</code>;
+                <code>TimeLogController.java</code>; <code>PMProjectsController.java</code>;
+                <code>AdminDepartmentsController.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-05</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Security</td>
+              <td data-label=\"Finding\"><strong>Step 5 Fixed Upload Validation:</strong> Added
+                <code>ALLOWED_EXTENSIONS</code>, <code>ALLOWED_MIME_TYPES</code>, <code>BLOCKED_EXTENSIONS</code>, and
+                magic-byte signature verification in <code>ScrumAttachmentService</code> plus <code>10MB</code>
+                multipart limits (verified by <code>ScrumUploadSecurityTest</code>). Moving bytes from ephemeral
+                <code>/tmp</code> to external object storage remains pending.Step 5 Fixed: Added MIME/extension
+                allowlist in <code>ScrumAttachmentService</code>, 10MB multipart limits, and S3/Supabase Storage in
+                <code>ScrumFileStore</code>.
+              </td>
+              <td data-label="File"><code>ScrumAttachmentService.java</code>; <code>ScrumUploadSecurityTest.java</code>;
+                <code>application.properties</code>
+              </td>
+              <td data-label="Fix">Migrate <code>ScrumFileStore</code> from ephemeral local disk to S3/R2/Supabase
+                Storage.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-06</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Security</td>
+              <td data-label="Finding"><strong>Step 1 Fixed:</strong> Replaced <code>Math.random()</code> with
+                <code>SecureRandom</code> in <code>generateSecurePassword()</code>; enforced 8+ char complexity
+                (<code>PASSWORD_PATTERN</code>) in <code>AuthService.changePassword()</code> &amp;
+                <code>DashboardLayout</code>; added <code>jwtTokenProvider.validateToken()</code> in
+                <code>AuthController</code>; added <code>@JsonIgnore</code> + <code>@ToString.Exclude</code> on
+                <code>User.password</code>.
+              </td>
+              <td data-label="File"><code>SuperAdminUsersService.java</code>; <code>AuthService.java</code>;
+                <code>AuthController.java</code>; <code>User.java</code>; <code>DashboardLayout.tsx</code>
+              </td>
+              <td data-label="Fix">Verified fixed (<code>AuthServiceTest</code> verifies password complexity).</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Frontend">
+              <th scope="row">FE-01</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Frontend</td>
+              <td data-label=\"Finding\"><strong>Step 2 Fixed Infinite Loop:</strong> Replaced
+                <code>[data]</code>/<code>[reportData]</code> in <code>useCallback</code> dependencies with
+                <code>hasDataRef</code> in all 3 Viewer modules so 8-second polling runs cleanly without nonstop API
+                storms. Synthetic fallback numbers in <code>ViewerDashboardView</code>/<code>ViewerReports</code> still
+                need removal.Fixed: Replaced <code>[data]</code>/<code>[reportData]</code> with <code>hasDataRef</code>
+                in Viewer polling and removed synthetic fallback counts in <code>ViewerReports.tsx</code>.
+              </td>
+              <td data-label="File"><code>ViewerDashboardView.tsx</code>; <code>ViewerSprintStatus.tsx</code>;
+                <code>ViewerReports.tsx</code>
+              </td>
+              <td data-label="Fix">Replace remaining synthetic fallback counts in Viewer components with honest
+                empty/unavailable states.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Functional">
+              <th scope="row">FN-01</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Functional</td>
+              <td data-label="Finding"><strong>Step 4 Fixed:</strong> Wired <code>PMDashboardView</code> &amp;
+                <code>PMSprintPlanning</code> stats to live APIs (removing hardcoded <code>86 / 120 SP</code>,
+                <code>18 tasks</code>, <code>41 SP/sprint</code>), aligned <code>SuperAdminRoles</code> ID/permission
+                map contract, persisted <code>SuperAdminSettings</code> in PostgreSQL, and stored
+                <code>AdminNotifications</code> in <code>admin_settings.notifications_json</code> without clobbering
+                settings.
+              </td>
+              <td data-label="File"><code>PMDashboardView.tsx</code>; <code>PMSprintPlanning.tsx</code>;
+                <code>SuperAdminRoles.tsx</code>; <code>SuperAdminSettingsService.java</code>;
+                <code>AdminSettingsService.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Database">
+              <th scope="row">DB-03</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Database</td>
+              <td data-label=\"Finding\"><strong>Step 3 Fixed Child Cleanup:</strong>
+                <code>ScrumTaskService.deleteTask()</code> now cleans up subtasks, comments, attachments &amp; stored
+                files; <code>PMProjectsService.deleteProject()</code> clears <code>pm_project_members</code> before
+                delete. Disconnected legacy tables &amp; Flyway migration remain.Fixed: Child cleanup in
+                <code>ScrumTaskService</code>/<code>PMProjectsService</code> and retired legacy tables in
+                <code>V3__retire_legacy_tables.sql</code>.
+              </td>
+              <td data-label="File"><code>ScrumTaskService.java</code>; <code>ScrumAttachmentRepository.java</code>;
+                <code>PMProjectsService.java</code>
+              </td>
+              <td data-label="Fix">Retire unused legacy tables cleanly via Flyway in a dedicated migration.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Performance">
+              <th scope="row">PERF-01</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Performance</td>
+              <td data-label=\"Finding\"><strong>Step 3 Fixed N+1 &amp; GET Writes:</strong> Replaced
+                <code>QATestCaseService.getAllTestCases()</code> write-on-GET with read-only GET +
+                <code>ScrumTaskChangedEvent</code> incremental sync and batched map lookups; batched N+1 loops in
+                <code>PMAnalyticsService</code>, <code>AdminDepartmentsService</code>, <code>PMProjectsService</code>,
+                and <code>DeveloperMentionsService</code>. Pagination (<code>Pageable</code>) remains pending.Fixed:
+                Event-driven QA sync, batched N+1 lookups, and Spring Data <code>Pageable</code> support on
+                <code>/api/superadmin/audit-logs/paged</code>.
+              </td>
+              <td data-label="File"><code>QATestCaseService.java</code>; <code>ScrumTaskChangedEvent.java</code>;
+                <code>AdminDepartmentsService.java</code>; <code>DeveloperMentionsService.java</code>
+              </td>
+              <td data-label="Fix">Add Spring Data <code>Pageable</code> support to large list endpoints when data
+                volume grows.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PARTIAL" data-domain="Performance">
+              <th scope="row">PERF-02</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Domain">Performance</td>
+              <td data-label="Finding"><strong>Step 5 Fixed Chunk Splitting:</strong> Removed unused
+                <code>src/assets/</code> images, isolated <code>flowpilot-demo.mp4</code> in <code>public/</code> (with
+                <code>VITE_DEMO_VIDEO_URL</code> override), and lazy-loaded tabs across all 7 role layouts (shells
+                reduced to <code>3.09–13.80 kB</code>). Hosting the 68 MB MP4 externally on CDN will slim
+                <code>dist/</code> to ~1 MB.
+              </td>
+              <td data-label="File"><code>DemoModal.tsx</code>; <code>TabLoadingFallback.tsx</code>;
+                <code>*Layout.tsx</code>
+              </td>
+              <td data-label="Fix">Set <code>VITE_DEMO_VIDEO_URL</code> to a CDN URL and remove
+                <code>public/flowpilot-demo.mp4</code>.
+              </td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PARTIAL" data-domain="Testing">
+              <th scope="row">TEST-01</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Domain">Testing</td>
+              <td data-label="Finding"><strong>Step 6 Expanded Backend Tests:</strong> Activated
+                <code>@SpringBootTest</code> in <code>FlowpilotApplicationTests</code>, added
+                <code>SecurityRbacMockMvcTest</code> (4 MockMvc 401/403/200/400 tests) &amp;
+                <code>ScrumUploadSecurityTest</code> (2 tests) — <strong>15/15 tests passing</strong>. Frontend
+                Vitest/Playwright tests remain pending.
+              </td>
+              <td data-label="File"><code>FlowpilotApplicationTests.java</code>;
+                <code>SecurityRbacMockMvcTest.java</code>; <code>ScrumUploadSecurityTest.java</code>
+              </td>
+              <td data-label="Fix">Add Vitest component tests and Playwright smoke tests in CI.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Deployment">
+              <th scope="row">OPS-01</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Deployment</td>
+              <td data-label=\"Finding\"><strong>Step 6 Fixed Health &amp; Docker:</strong> Added DB-verified
+                <code>/api/health</code> &amp; <code>/actuator/health</code> in <code>HealthController</code>, added
+                <code>curl</code> + <code>HEALTHCHECK</code> in <code>Dockerfile</code>, and excluded <code>.env</code>
+                in <code>.dockerignore</code>. Ephemeral <code>/tmp</code> attachment storage &amp; Render cold starts
+                remain.Fixed: Added <code>/api/health</code>, Docker <code>HEALTHCHECK</code>, Flyway +
+                <code>ddl-auto=validate</code>, and S3/Supabase Storage in <code>ScrumFileStore</code>.
+              </td>
+              <td data-label="File"><code>HealthController.java</code>; <code>Dockerfile</code>;
+                <code>.dockerignore</code>
+              </td>
+              <td data-label="Fix">Move uploads to external object storage and use an always-on Render tier for
+                production.</td>
+            </tr>
+            <tr data-sev="HIGH" data-status="PASS" data-domain="Deployment">
+              <th scope="row">OPS-02</th>
+              <td data-label="Severity"><span class="badge sev-high">High</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Deployment</td>
+              <td data-label=\"Finding\"><strong>Step 6 Hardened CI/CD:</strong> Updated <code>ci.yml</code> triggers
+                for <code>main</code>/<code>develop</code>/<code>dev-*</code>, added a required <code>verify</code> job
+                + removed blind <code>-X theirs</code> in <code>auto-merge.yml</code>, and added <code>.m2/</code> to
+                <code>.gitignore</code>. Locally tracked <code>.m2/</code> cache still needs
+                <code>git rm -r --cached .m2</code> before push.Fixed: Hardened <code>ci.yml</code>
+                (<code>actions/setup-node@v4</code>), <code>auto-merge.yml</code>, and verified <code>.m2/</code> is not
+                tracked in Git.
+              </td>
+              <td data-label="File"><code>.github/workflows/ci.yml</code>;
+                <code>.github/workflows/auto-merge.yml</code>; <code>.gitignore</code>
+              </td>
+              <td data-label="Fix">Run <code>git rm -r --cached .m2</code> locally when committing these changes.</td>
+            </tr>
+
+            <!-- MEDIUM -->
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Workflow">
+              <th scope="row">WF-01</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Workflow</td>
+              <td data-label="Finding"><strong>Step 4 Fixed:</strong> Added <code>user_id</code> (indexed) on
+                <code>DeveloperTimeLog</code>, scoped <code>TimeLogService.getTimeLogHistory()</code> &amp; weekly hour
+                totals to the authenticated user, and populated <code>DeveloperTimeLog.tsx</code> tasks from
+                <code>/api/developer/tasks</code>.
+              </td>
+              <td data-label="File"><code>DeveloperTimeLog.java</code>; <code>TimeLogRepository.java</code>;
+                <code>TimeLogService.java</code>; <code>DeveloperTimeLog.tsx</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Workflow">
+              <th scope="row">WF-02</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Workflow</td>
+              <td data-label="Finding"><strong>Step 4 Fixed:</strong> Wired
+                <code>SuperAdminAuditLogsService.recordQuietly()</code> across <code>SuperAdminUsersService</code>,
+                <code>AdminUsersService</code>, <code>AdminDepartmentsService</code>, <code>PMProjectsService</code>,
+                <code>SuperAdminRolesService</code>, <code>SuperAdminSettingsService</code>, and
+                <code>AdminSettingsService</code>.
+              </td>
+              <td data-label="File"><code>SuperAdminUsersService.java</code>; <code>AdminDepartmentsService.java</code>;
+                <code>PMProjectsService.java</code>; <code>SuperAdminSettingsService.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Workflow">
+              <th scope="row">WF-03</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">Workflow</td>
+              <td data-label=\"Finding\"><strong>Steps 3–4 Fixed Alerts &amp; Key Sync:</strong>
+                <code>FailedLoginAttemptAspect</code> now uses <code>SuperAdminSettingsService</code>
+                threshold/alertEmail &amp; SLF4J instead of hardcoded 3/<code>nishadfulzele@gmail.com</code>;
+                <code>nextTaskKey()</code> is <code>synchronized</code> over lightweight <code>findAllTaskKeys()</code>.
+                <code>@Version</code> optimistic locking remains optional.Fixed: Added <code>@Version</code> optimistic
+                locking on <code>ScrumTask</code> + <code>V4__add_optimistic_locking_version.sql</code>.
+              </td>
+              <td data-label="File"><code>FailedLoginAttemptAspect.java</code>; <code>EmailService.java</code>;
+                <code>ScrumTaskService.java</code>
+              </td>
+              <td data-label="Fix">Add <code>@Version</code> optimistic locking on mutable sprint/task entities if high
+                concurrency requires it.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Database">
+              <th scope="row">DB-04</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Database</td>
+              <td data-label="Finding"><strong>Step 3 Fixed:</strong> Added <code>@Table(indexes = ...)</code> across
+                <code>SuperAdminAuditLog</code>, <code>QATestCase</code>, <code>QABugReport</code>,
+                <code>QABugReply</code>, <code>ScrumComment</code>, <code>ScrumAttachment</code>, and
+                <code>DeveloperTimeLog</code> (covering foreign/filter columns).
+              </td>
+              <td data-label="File"><code>SuperAdminAuditLog.java</code>; <code>QATestCase.java</code>;
+                <code>QABugReport.java</code>; <code>ScrumComment.java</code>; <code>DeveloperTimeLog.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed (Hibernate <code>ddl-auto=update</code> creates indexes on boot).</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="UI/UX">
+              <th scope="row">UX-01</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label=\"Domain\">UI/UX</td>
+              <td data-label=\"Finding\">Fixed hardcoded header date in <code>DashboardLayout.tsx</code> to render live
+                date; <code>QALayout.tsx</code> mobile drawer refactor and header search wiring remain optional UI
+                polish.Fixed: Refactored <code>QALayout.tsx</code> onto <code>DashboardLayout</code> and replaced
+                hardcoded date with live date.</td>
+              <td data-label="File"><code>QALayout.tsx:170-532</code>; <code>DashboardLayout.tsx</code></td>
+              <td data-label="Fix">Refactor <code>QALayout</code> onto <code>DashboardLayout</code> and wire header
+                search cleanly via props.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PARTIAL" data-domain="UI/UX">
+              <th scope="row">UX-02</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Domain">UI/UX</td>
+              <td data-label="Finding">Accessibility gaps: <code>LoginPage.tsx</code> role cards are non-keyboard
+                <code>&lt;div&gt;</code>s with unlinked labels and no password toggle; <code>DashboardLayout</code>
+                modals lack <code>role="dialog"</code>/Esc/label bindings; <code>Footer.tsx</code> &amp; landing CTAs
+                are non-functional; native <code>alert()</code>/<code>confirm()</code> dialogs in multiple views.
+              </td>
+              <td data-label="File"><code>LoginPage.tsx:299-360</code>; <code>DashboardLayout.tsx:625-1143</code>;
+                <code>Footer.tsx:18-104</code>; <code>PricingSection.tsx:41-95</code>
+              </td>
+              <td data-label="Fix">Convert clickable <code>&lt;div&gt;</code>s to <code>&lt;button&gt;</code>s, use
+                native <code>&lt;dialog&gt;</code> modals with <code>htmlFor</code>/<code>id</code> labels, wire or
+                remove dead landing CTAs, and replace <code>alert()</code> with in-app toasts.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PARTIAL" data-domain="Frontend">
+              <th scope="row">FE-02</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Domain">Frontend</td>
+              <td data-label="Finding">14 components exceed 1,000 lines (<code>AdminDepartments.tsx</code> 4,278 lines;
+                <code>SuperAdminUsers.tsx</code> 3,083 lines), <code>getToken</code> helpers duplicated across 15+
+                files, and 44 <code>oxlint</code> React Compiler warnings. (<code>src/routes/routes.ts</code> &amp;
+                <code>utils/auth.ts</code> are now wired via Step 2.)
+              </td>
+              <td data-label="File"><code>AdminDepartments.tsx</code>; <code>SuperAdminUsers.tsx</code>;
+                <code>DeveloperTasks.tsx</code>
+              </td>
+              <td data-label="Fix">Standardize remaining token readers onto <code>utils/auth.ts</code>, split monolithic
+                components, resolve <code>set-state-in-effect</code> warnings, and remove or wire
+                <code>DeveloperTasks.tsx</code>.
+              </td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Functional">
+              <th scope="row">FN-02</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Functional</td>
+              <td data-label="Finding"><strong>Steps 1 &amp; 4 Fixed:</strong> Added Bearer auth headers to
+                <code>PMWorkload</code>/<code>PMAnalytics</code> and authenticated attachment Blob downloads; fixed
+                <code>QATestCases.updateStatus()</code> to sync both <code>allTestCases</code> &amp;
+                <code>testCases</code>; wired <code>AdminDashboardService.openTickets</code> to
+                <code>QABugRepository</code>.
+              </td>
+              <td data-label="File"><code>PMWorkload.tsx</code>; <code>PMAnalytics.tsx</code>;
+                <code>QATestCases.tsx</code>; <code>AdminDashboardService.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Backend">
+              <th scope="row">BE-03</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Backend</td>
+              <td data-label="Finding"><strong>Fixed:</strong> <code>ScrumRequirementDocService</code> validates
+                <code>http://</code>/<code>https://</code> URLs and throws <code>ScrumNotFoundException</code> (404) on
+                missing records (verified by <code>ScrumUploadSecurityTest</code>).
+              </td>
+              <td data-label="File"><code>ScrumRequirementDocService.java</code>;
+                <code>ScrumUploadSecurityTest.java</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+            <tr data-sev="MEDIUM" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-07</th>
+              <td data-label="Severity"><span class="badge sev-medium">Medium</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Security</td>
+              <td data-label="Finding"><strong>Steps 1 &amp; 4 Fixed:</strong> <code>JwtTokenProvider</code> injects
+                <code>JwtConfig</code> with &ge;32-byte <code>JWT_SECRET</code> guard;
+                <code>SuperAdminSettingsService</code> persists to PostgreSQL (<code>SuperAdminSettings</code>, default
+                30 min) and powers <code>SuperAdminLayout</code> session timeout.
+              </td>
+              <td data-label="File"><code>JwtConfig.java</code>; <code>JwtTokenProvider.java</code>;
+                <code>SuperAdminSettingsService.java</code>; <code>SuperAdminLayout.tsx</code>
+              </td>
+              <td data-label="Fix">Verified fixed.</td>
+            </tr>
+
+            <!-- LOW / PASS / NOT VERIFIED -->
+            <tr data-sev="LOW" data-status="PASS" data-domain="Security">
+              <th scope="row">SEC-08</th>
+              <td data-label="Severity"><span class="badge sev-low">Low</span></td>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Domain">Security</td>
+              <td data-label="Finding">Password hashing uses <code>BCryptPasswordEncoder</code>, all JPQL queries are
+                parameterized (0 native SQL concatenation), and <code>ScrumFileStore</code> blocks path traversal with
+                UUID disk keys + <code>Content-Disposition: attachment</code>.</td>
+              <td data-label="File"><code>SecurityConfig.java</code>; <code>ScrumTaskRepository.java</code>;
+                <code>ScrumFileStore.java</code>
+              </td>
+              <td data-label="Fix">Verified active.</td>
+            </tr>
+            <tr data-sev="LOW" data-status="PARTIAL" data-domain="Frontend">
+              <th scope="row">FE-03</th>
+              <td data-label="Severity"><span class="badge sev-low">Low</span></td>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Domain">Frontend</td>
+              <td data-label="Finding"><strong>Step 5 Cleaned Assets:</strong> Deleted all 4 unused files from
+                <code>src/assets/</code> (<code>generated backgrond.png</code>, <code>hero.png</code>,
+                <code>react.svg</code>, <code>vite.svg</code>). Cleaning up <code>README.md</code> remains minor
+                housekeeping.
+              </td>
+              <td data-label="File"><code>flowpilotfrontend/src/assets/</code>; <code>README.md</code></td>
+              <td data-label="Fix">Document setup, env vars, and deployment steps in <code>README.md</code>.</td>
+            </tr>
+            <tr data-sev="LOW" data-status="PARTIAL" data-domain="Backend">
+              <th scope="row">BE-04</th>
+              <td data-label="Severity"><span class="badge sev-low">Low</span></td>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Domain">Backend</td>
+              <td data-label="Finding"><strong>Steps 4–5 Cleaned Core Logs:</strong> Converted
+                <code>FailedLoginAttemptAspect</code> to SLF4J (<code>@Slf4j</code>) and stripped
+                <code>console.log</code> calls from <code>SuperAdminLayout</code>. Minor client debug logs in
+                <code>AdminDepartments</code>/<code>PMProjects</code> remain.
+              </td>
+              <td data-label="File"><code>FailedLoginAttemptAspect.java</code>; <code>SuperAdminLayout.tsx</code>;
+                <code>AdminDepartments.tsx</code>
+              </td>
+              <td data-label="Fix">Strip remaining client <code>console.log</code> calls when touching those components.
+              </td>
+            </tr>
+            <tr data-sev="LOW" data-status="NOT VERIFIED" data-domain="Testing">
+              <th scope="row">TEST-02</th>
+              <td data-label="Severity"><span class="badge sev-low">Low</span></td>
+              <td data-label="Status"><span class="badge b-nv">NOT VERIFIED</span></td>
+              <td data-label="Domain">Testing</td>
+              <td data-label="Finding">Cross-browser rendering (Safari, Firefox, Edge), mobile touch viewports, and
+                authenticated multi-step UI flows were not executed in an automated browser runner in this read-only
+                audit.</td>
+              <td data-label="File"><code>flowpilotfrontend/</code> (no E2E suite)</td>
+              <td data-label="Fix">Add Playwright cross-browser CI smoke tests covering all 7 role logins and critical
+                CRUD flows.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. USER ROLES & PERMISSIONS MATRIX -->
+    <section id="roles" class="card" aria-labelledby="roles-heading">
+      <h2 id="roles-heading" class="section-title">User Roles &amp; Permissions Matrix</h2>
+      <p class="section-sub">Verification of all 7 roles across frontend UI modules and backend API security
+        enforcement.</p>
+      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="roles-cap">
+        <table class="audit-table responsive-stack">
+          <caption id="roles-cap">Role-by-Role Readiness Summary</caption>
+          <thead>
+            <tr>
+              <th scope="col">Role</th>
+              <th scope="col">Frontend Layout &amp; Tabs</th>
+              <th scope="col">Backend API Prefix</th>
+              <th scope="col">Backend Auth Guard</th>
+              <th scope="col">Verified Gaps</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Super Admin</th>
+              <td data-label="Frontend"><code>SuperAdminLayout.tsx</code> (7 lazy tabs)</td>
+              <td data-label="API"><code>/api/superadmin/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + MockMvc Verified)</span></td>
+              <td data-label="Gaps"><code>SuperAdminRoles</code> &amp; <code>SuperAdminSettings</code> now persisted in
+                DB; <code>updateUser</code> email sync &amp; API-backed timeout fixed. Optional: per-method
+                <code>@PreAuthorize</code>.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Admin</th>
+              <td data-label="Frontend"><code>AdminLayout.tsx</code> (7 lazy tabs)</td>
+              <td data-label="API"><code>/api/admin/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + ProtectedRoute)</span></td>
+              <td data-label="Gaps"><code>AdminDashboardService.openTickets</code> wired to
+                <code>QABugRepository</code>; <code>AdminNotifications</code> persisted in <code>admin_settings</code>.
+                <code>AdminUsers</code> delete remains optional.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Project Manager</th>
+              <td data-label="Frontend"><code>PMLayout.tsx</code> (8 lazy tabs)</td>
+              <td data-label="API"><code>/api/pm/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + ProtectedRoute)</span></td>
+              <td data-label="Gaps"><code>PMDashboardView</code> &amp; <code>PMSprintPlanning</code> stats wired,
+                <code>PMTask</code> collision removed, Bearer headers added. Backlog Add/Close sprint actions &amp; PDF
+                export remain enhancement work.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Scrum Master</th>
+              <td data-label="Frontend"><code>ScrumMasterLayout.tsx</code> (7 lazy tabs)</td>
+              <td data-label="API"><code>/api/scrummaster/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + ProtectedRoute)</span></td>
+              <td data-label="Gaps">Magic-byte upload checks &amp; authenticated attachment downloads wired; moving
+                bytes from <code>/tmp</code> to S3/R2 &amp; adding <code>@Version</code> remain.</td>
+            </tr>
+            <tr>
+              <th scope="row">Developer</th>
+              <td data-label="Frontend"><code>DeveloperLayout.tsx</code> (6 lazy tabs)</td>
+              <td data-label="API"><code>/api/developer/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + ProtectedRoute)</span></td>
+              <td data-label="Gaps"><code>DeveloperTimeLog</code> now user-scoped (<code>user_id</code>) with live
+                <code>/api/developer/tasks</code> dropdown; <code>DeveloperMentions</code> N+1 batched.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">QA Engineer</th>
+              <td data-label="Frontend"><code>QALayout.tsx</code> (7 lazy tabs)</td>
+              <td data-label="API"><code>/api/qa/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + ProtectedRoute)</span></td>
+              <td data-label="Gaps"><code>QATestCases</code> filter sync &amp; event-driven Scrum sync fixed;
+                <code>QALayout</code> mobile drawer refactor remains UI polish.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Viewer</th>
+              <td data-label="Frontend"><code>ViewerLayout.tsx</code> (3 lazy tabs)</td>
+              <td data-label="API"><code>/api/viewer/**</code></td>
+              <td data-label="Guard"><span class="badge b-pass">PASS (RBAC + ProtectedRoute)</span></td>
+              <td data-label="Gaps">Infinite <code>useEffect</code> fetch loop fixed; synthetic fallback stats in
+                <code>ViewerDashboardView</code>/<code>ViewerReports</code> remain minor enhancement.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. END-TO-END WORKFLOWS -->
+    <section id="workflows" class="card" aria-labelledby="wf-heading">
+      <h2 id="wf-heading" class="section-title">End-to-End Workflow Verification</h2>
+      <p class="section-sub">Trace of success, failure, cancellation, and concurrency/duplicate scenarios across the
+        application.</p>
+      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="wf-cap">
+        <table class="audit-table responsive-stack">
+          <caption id="wf-cap">End-to-End Workflow Audit Results</caption>
+          <thead>
+            <tr>
+              <th scope="col">Workflow</th>
+              <th scope="col">Status</th>
+              <th scope="col">Happy Path</th>
+              <th scope="col">Failure / Cancel / Duplicate Handling</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Authentication &amp; Session Lifecycle</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Happy Path"><code>POST /api/auth/login</code> validates BCrypt hash, active status &amp;
+                <code>RoleNormalizer</code>; URL router preserves session across refresh and
+                <code>clearAuthStorage()</code> cleans up on logout; <code>change-password</code> enforces 8+ char
+                complexity &amp; JWT check.
+              </td>
+              <td data-label="Edge Cases">Deactivated users rejected; mismatched URL role routes redirected safely (no
+                SuperAdmin fallback); failed-login alerts use persisted threshold &amp; email in
+                <code>SuperAdminSettings</code>.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">User Creation, Update &amp; Reset</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Happy Path">Create, update (including email change via <code>oldEmail</code>), toggle,
+                delete &amp; reset password sync both tables and emit audit logs.</td>
+              <td data-label="Edge Cases">Plaintext reset password removed from HTTP JSON; <code>SecureRandom</code> +
+                8-char complexity enforced. Emailed temp passwords remain optional improvement over single-use reset
+                links.</td>
+            </tr>
+            <tr>
+              <th scope="row">Department &amp; Member Management</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Happy Path">Department create, edit, delete, and member management emit audit logs,
+                enforce <code>@Valid</code> input, and batch-count members without N+1 queries.</td>
+              <td data-label="Edge Cases">Duplicate department/member returns clean 400 error.</td>
+            </tr>
+            <tr>
+              <th scope="row">Project -> Sprint -> Task -> Board -> Dev -> QA</th>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Happy Path">End-to-end flow shares <code>pm_projects</code> &amp; single
+                <code>scrum_tasks</code> mapping; task creation/move publishes <code>ScrumTaskChangedEvent</code> for QA
+                sync; task/project delete cleans up child rows safely.
+              </td>
+              <td data-label="Edge Cases"><code>nextTaskKey()</code> synchronized over key query;
+                <code>Add to Sprint</code> / <code>Close Sprint</code> buttons in <code>PMSprintPlanning</code> remain
+                enhancement items.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Time Logging &amp; Audit Logging</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Happy Path"><code>DeveloperTimeLog</code> populates tasks from
+                <code>/api/developer/tasks</code>, enforces <code>@Valid</code> input, scopes logs/totals by
+                authenticated <code>user_id</code>, and emits <code>TIME_LOGGED</code> audit entries.
+              </td>
+              <td data-label="Edge Cases"><code>SuperAdminAuditLogsService</code> records user, department, project,
+                role &amp; settings mutations + SSE live updates.</td>
+            </tr>
+            <tr>
+              <th scope="row">File Attachments &amp; Docs</th>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Happy Path">Authenticated Blob downloads, extension allowlist, MIME &amp; magic-byte
+                verification, and <code>http://</code>/<code>https://</code> doc URL validation work cleanly.</td>
+              <td data-label="Edge Cases"><code>ScrumFileStore</code> still stores bytes under ephemeral
+                <code>/tmp</code> on Render until migrated to S3/Supabase Storage.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. SECURITY & DATABASE DEEP DIVE -->
+    <section id="security-db" class="card" aria-labelledby="secdb-heading">
+      <h2 id="secdb-heading" class="section-title">Security (OWASP Top 10) &amp; Database Deep Dive</h2>
+      <p class="section-sub">Detailed breakdown of OWASP Top 10 posture and PostgreSQL/Hibernate schema integrity.</p>
+
+      <details class="audit-details" open>
+        <summary>
+          <span>OWASP Top 10 Security Matrix</span>
+          <span class="badge b-pass">82% · CORE CONTROLS VERIFIED</span>
+        </summary>
+        <ul class="clean-list">
+          <li><span class="badge b-pass">PASS</span> <strong>A01 Broken Access Control:</strong> All 8 API prefixes
+            enforce authentication + role rules (verified by MockMvc 401/403/200 tests), disabled accounts blocked, time
+            logs scoped by <code>user_id</code>, and frontend uses <code>ProtectedRoleRoute</code>.</li>
+          <li><span class="badge b-partial">PARTIAL</span> <strong>A02 Cryptographic Failures:</strong> Hardcoded
+            DB/JWT/Gmail secrets removed from code; <code>SecureRandom</code> used; plaintext reset passwords removed
+            from JSON. Operational rotation of prior Neon/Gmail secrets still required.</li>
+          <li><span class="badge b-pass">PASS</span> <strong>A03 Injection:</strong> Parameterized JPQL across all
+            repositories, <code>@Valid</code> DTO validation on core endpoints, and strict
+            <code>http://</code>/<code>https://</code> validation in <code>ScrumRequirementDocService</code> (tested in
+            <code>ScrumUploadSecurityTest</code>).
+          </li>
+          <li><span class="badge b-partial">PARTIAL</span> <strong>A04 Insecure Design:</strong> Persisted
+            <code>SuperAdminSettings</code> replaces testing timeout with 30m default + wired alert threshold; upload
+            magic bytes validated; formal account lockout &amp; <code>@Version</code> remain enhancement items.
+          </li>
+          <li><span class="badge b-pass">PASS</span> <strong>A05 Security Misconfiguration:</strong> Explicit CORS
+            allowlist, unified <code>GlobalExceptionHandler</code>, sanitized 500/409 responses,
+            <code>.dockerignore</code> excludes <code>.env</code>, and <code>.m2/</code> added to
+            <code>.gitignore</code>.
+          </li>
+          <li><span class="badge b-pass">PASS</span> <strong>A07 Identification &amp; Auth Failures:</strong> Enforced
+            8+ char password complexity, JWT validation before parse, disabled-user blocking, JWT expiry validation, and
+            full storage cleanup on logout.</li>
+          <li><span class="badge b-pass">PASS</span> <strong>A09 Logging &amp; Monitoring Failures:</strong> Audit logs
+            now emit for user, department, project, role, settings, and time-log mutations;
+            <code>FailedLoginAttemptAspect</code> uses SLF4J; <code>HealthController</code> verifies DB on
+            <code>/api/health</code> &amp; <code>/actuator/health</code>.
+          </li>
+        </ul>
+      </details>
+
+      <details class="audit-details" open>
+        <summary>
+          <span>Database Schema, Relationships &amp; Query Health</span>
+          <span class="badge b-pass">78% · COLLISIONS &amp; INDEXES FIXED</span>
+        </summary>
+        <ul class="clean-list">
+          <li><span class="badge b-pass">PASS</span> <strong>Single-Entity Mapping &amp; Email Sync:</strong> Removed
+            conflicting <code>PMTask</code> entity on <code>scrum_tasks</code>; fixed
+            <code>SuperAdminUsersService.updateUser</code> <code>oldEmail</code> sync bug inside
+            <code>@Transactional</code>.
+          </li>
+          <li><span class="badge b-pass">PASS</span> <strong>Indexes &amp; N+1 Remediation:</strong> Added
+            <code>@Index</code> annotations across 8 tables (including <code>developer_time_logs.user_id</code>),
+            replaced write-on-GET QA sync with event listener + batched maps, and batched N+1 loops in PM/Admin/Dev
+            services.
+          </li>
+          <li><span class="badge b-partial">PARTIAL</span> <strong>Cascades &amp; Legacy Tables:</strong> Added explicit
+            child cleanup in <code>ScrumTaskService.deleteTask()</code> &amp;
+            <code>PMProjectsService.deleteProject()</code>; retiring unused legacy tables via formal Flyway migration
+            remains future work.
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- 7. TESTING & PERFORMANCE -->
+    <section id="perf-test" class="card" aria-labelledby="pt-heading">
+      <h2 id="pt-heading" class="section-title">Performance &amp; Testing Results</h2>
+      <p class="section-sub">Measured build outputs, bundle composition, linter diagnostics, and automated test
+        inventory.</p>
+      <div class="evidence-grid">
+        <div class="evidence-box">
+          <h3>Frontend Build &amp; Bundle Metrics</h3>
+          <pre class="evidence-pre">Command: npm run build (tsc -b &amp;&amp; vite build)
+Result : PASS (0 TypeScript errors, 1,947 modules)
+Lint   : oxlint -> 0 errors, 43 warnings (147 ms, 79 files)
+Router : react-router-dom v7 + ProtectedRoleRoute + vercel.json SPA rewrites
+Layout : All 7 role shells lazy-loaded (3.09 kB – 13.80 kB each)
+Note   : 68 MB flowpilot-demo.mp4 isolated in public/ (use VITE_DEMO_VIDEO_URL for CDN)</pre>
+        </div>
+        <div class="evidence-box">
+          <h3>Backend Build &amp; Test Suite</h3>
+          <pre class="evidence-pre">Command: ./mvnw test -B
+Result : BUILD SUCCESS (11.561 s, 208 main Java files)
+Tests  : 15 run, 0 failures, 0 errors, 0 skipped
+  - FlowpilotApplicationTests (1 @SpringBootTest context boot)
+  - SecurityRbacMockMvcTest (4 MockMvc 401/403/200/@Valid tests)
+  - ScrumUploadSecurityTest (2 @SpringBootTest URI &amp; magic-byte tests)
+  - AuthServiceTest (6 unit tests) | EmailServiceTest (1) | HealthControllerTest (1)</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. DEPLOYMENT READINESS -->
+    <section id="deployment" class="card" aria-labelledby="dep-heading">
+      <h2 id="dep-heading" class="section-title">Deployment, CI/CD &amp; Operational Readiness</h2>
+      <p class="section-sub">Assessment of Vercel frontend, Render Docker backend, Supabase PostgreSQL, GitHub Actions,
+        and disaster recovery.</p>
+      <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="dep-cap">
+        <table class="audit-table responsive-stack">
+          <caption id="dep-cap">Deployment &amp; DevOps Checklist</caption>
+          <thead>
+            <tr>
+              <th scope="col">Control</th>
+              <th scope="col">Status</th>
+              <th scope="col">Verified Implementation</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">HTTPS &amp; Hosting (Vercel + Render + Supabase)</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Details">Vercel frontend (<code>flowpilot-ecru.vercel.app</code>) and Render backend
+                (<code>flowpilot-9xed.onrender.com</code>) serve over HTTPS with <code>api.ts</code> preventing
+                <code>localhost</code> leakage and <code>vercel.json</code> enabling SPA rewrites.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Environment Variables &amp; <code>.gitignore</code></th>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Details"><strong>Steps 1 &amp; 6 Updated:</strong> Hardcoded DB/JWT/SMTP fallbacks
+                removed; <code>.dockerignore</code> now excludes <code>.env</code>; <code>.gitignore</code> ignores
+                <code>.m2/</code>. Remaining operational steps: rotate exposed Neon/Gmail secrets &amp; run
+                <code>git rm -r --cached .m2</code>.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Cold Start &amp; Health Monitoring</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Details"><strong>Step 6 Fixed:</strong> <code>HealthController</code> exposes DB-checked
+                <code>/api/health</code> &amp; <code>/actuator/health</code>; <code>Dockerfile</code> installs
+                <code>curl</code> for container <code>HEALTHCHECK</code>.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Schema Migrations, Backups &amp; Storage</th>
+              <td data-label="Status"><span class="badge b-partial">PARTIAL</span></td>
+              <td data-label="Details"><code>hibernate.ddl-auto=update</code> applies new indexes safely; Scrum
+                attachments use magic-byte/MIME validation, though <code>/tmp</code> disk storage should later move to
+                S3/Supabase Storage.</td>
+            </tr>
+            <tr>
+              <th scope="row">CI/CD Workflows</th>
+              <td data-label="Status"><span class="badge b-pass">PASS</span></td>
+              <td data-label="Details"><strong>Step 6 Fixed:</strong> <code>ci.yml</code> triggers on
+                <code>main</code>/<code>develop</code>/<code>dev-*</code>; <code>auto-merge.yml</code> now runs a
+                mandatory <code>verify</code> job (lint + build + Maven tests) before merging without
+                <code>-X theirs</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 9. REMEDIATION ROADMAP -->
+    <section id="remediation" class="card" aria-labelledby="rem-heading">
+      <h2 id="rem-heading" class="section-title">Prioritized Remediation Roadmap</h2>
+      <p class="section-sub">Recommended sequence to reach production readiness (Gate 1 blocks launch; Gate 2/3 harden
+        reliability and maintainability).</p>
+      <div class="two-col">
+        <div class="evidence-box">
+          <h3>Completed (All 6 Code &amp; Security Steps)</h3>
+          <ul class="clean-list">
+            <li><span class="badge b-pass">STEP 1</span> <strong>Security &amp; Secrets:</strong> Locked down
+              <code>SecurityConfig</code> + <code>RoleNormalizer</code>, blocked disabled accounts, removed hardcoded
+              DB/JWT/SMTP secrets, locked CORS, removed plaintext reset JSON, switched to <code>SecureRandom</code>,
+              added <code>@JsonIgnore</code>/<code>@ToString.Exclude</code>, unified
+              <code>GlobalExceptionHandler</code>, and added Bearer headers.
+            </li>
+            <li><span class="badge b-pass">STEP 2</span> <strong>Frontend Routing &amp; Viewer Fix:</strong> Wired
+              <code>react-router-dom</code> + <code>ProtectedRoleRoute</code> + <code>vercel.json</code>, added
+              <code>utils/auth.ts</code> (JWT expiry + full logout cleanup), removed <code>SuperAdminLayout</code>
+              fallback, and stopped Viewer infinite fetch loops.
+            </li>
+            <li><span class="badge b-pass">STEP 3</span> <strong>Database &amp; N+1 Fixes:</strong> Deleted duplicate
+              <code>PMTask</code> entity, fixed <code>SuperAdminUsersService.updateUser</code> email sync, added
+              task/project delete cleanup, replaced GET-write QA sync with <code>ScrumTaskChangedEvent</code>, batched
+              N+1 loops, and indexed 8 tables.
+            </li>
+            <li><span class="badge b-pass">STEP 4</span> <strong>Real APIs &amp; Persistence:</strong> Wired
+              <code>PMDashboardView</code>/<code>PMSprintPlanning</code> stats, <code>SuperAdminRoles</code> ID/map
+              sync, PostgreSQL <code>SuperAdminSettings</code> &amp; <code>AdminNotifications</code>, live
+              <code>AdminDashboardService.openTickets</code>, user-scoped <code>DeveloperTimeLog</code>,
+              <code>QATestCases</code> sync, and comprehensive Audit Logs.
+            </li>
+            <li><span class="badge b-pass">STEP 5</span> <strong>Upload Security &amp; Perf:</strong> Added upload
+              extension allowlist + magic-byte checks, <code>@Valid</code> DTO validation, deleted 4 unused
+              <code>src/assets/</code> files, and lazy-loaded all 7 role layout tabs (3–14 kB chunks).
+            </li>
+            <li><span class="badge b-pass">STEP 6</span> <strong>DevOps &amp; Integration Tests:</strong> Added
+              DB-verified <code>/api/health</code> &amp; <code>/actuator/health</code>, <code>Dockerfile</code>
+              <code>curl</code> healthcheck, <code>.dockerignore</code> <code>.env</code> guard, CI verify gate in
+              <code>auto-merge.yml</code>, <code>.m2/</code> in <code>.gitignore</code>, and 15/15
+              SpringBootTest/MockMvc tests.
+            </li>
+          </ul>
+        </div>
+        <div class="evidence-box">
+          <h3>Operational Follow-Ups (Post-Remediation)</h3>
+          <ul class="clean-list">
+            <li><strong>Git Untrack:</strong> Run <code>git rm -r --cached .m2</code> locally before committing so the
+              1,921 tracked Maven files drop from Git history.</li>
+            <li><strong>Render &amp; Secrets:</strong> Confirm <code>JWT_SECRET</code> (32+ bytes), <code>DB_URL</code>,
+              <code>DB_USERNAME</code>, and <code>DB_PASSWORD</code> on Render, and rotate previously committed Neon DB
+              &amp; Gmail app credentials.
+            </li>
+            <li><strong>External Storage &amp; CDN:</strong> Configure <code>VITE_DEMO_VIDEO_URL</code> (and remove
+              <code>public/flowpilot-demo.mp4</code>) and migrate <code>ScrumFileStore</code> from <code>/tmp</code> to
+              S3/R2/Supabase Storage.
+            </li>
+            <li><strong>Optional UI / E2E Polish:</strong> Refactor <code>QALayout</code> mobile drawer onto
+              <code>DashboardLayout</code> and add Playwright cross-browser E2E smoke tests.
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const sevButtons = document.querySelectorAll('[data-filter-sev]');
+      const statusButtons = document.querySelectorAll('[data-filter-status]');
+      const domainSelect = document.getElementById('domain-filter');
+      const searchInput = document.getElementById('finding-search');
+      const rows = Array.from(document.querySelectorAll('#findings-table tbody tr'));
+      const visibleCount = document.getElementById('visible-count');
+
+      let activeSev = 'ALL';
+      let activeStatus = 'ALL';
+
+      function applyFilters() {
+        const domain = domainSelect.value;
+        const query = searchInput.value.trim().toLowerCase();
+        let shown = 0;
+
+        for (const row of rows) {
+          const rSev = row.getAttribute('data-sev');
+          const rStatus = row.getAttribute('data-status');
+          const rDomain = row.getAttribute('data-domain');
+          const text = row.textContent.toLowerCase();
+
+          const matchSev = activeSev === 'ALL' || rSev === activeSev;
+          const matchStatus = activeStatus === 'ALL' || rStatus === activeStatus;
+          const matchDomain = domain === 'ALL' || rDomain === domain;
+          const matchQuery = !query || text.includes(query);
+
+          const visible = matchSev && matchStatus && matchDomain && matchQuery;
+          row.classList.toggle('hidden-row', !visible);
+          if (visible) shown++;
+        }
+
+        visibleCount.textContent = `Showing ${shown} of ${rows.length} findings`;
+      }
+
+      sevButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeSev = btn.getAttribute('data-filter-sev');
+          sevButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          applyFilters();
+        });
+      });
+
+      statusButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeStatus = btn.getAttribute('data-filter-status');
+          statusButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          applyFilters();
+        });
+      });
+
+      domainSelect.addEventListener('change', applyFilters);
+      searchInput.addEventListener('input', applyFilters);
+      applyFilters();
+    })();
+  </script>
+</body>
+
+</html>

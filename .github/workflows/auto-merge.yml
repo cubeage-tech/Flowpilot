@@ -9,7 +9,29 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: flowpilotfrontend/package-lock.json
+      - name: Frontend lint & build
+        working-directory: flowpilotfrontend
+        run: npm ci && npm run lint && npm run build
+      - uses: actions/setup-java@v5
+        with:
+          java-version: 17
+          distribution: temurin
+          cache: maven
+      - name: Backend tests
+        working-directory: flowpilot-backend
+        run: ./mvnw test -B
+
   auto-merge:
+    needs: verify
     runs-on: ubuntu-latest
 
     steps:
@@ -38,9 +60,9 @@ jobs:
 
           # Switch to target branch or create it locally tracking origin
           git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
-          
-          # Merge the pushed dev branch into target branch
-          git merge "origin/${{ github.ref_name }}" --no-edit -m "Auto-merge ${{ github.ref_name }} into $TARGET_BRANCH" -X theirs
-          
+
+          # Merge cleanly without -X theirs so conflicts are never silently overwritten
+          git merge "origin/${{ github.ref_name }}" --no-edit -m "Auto-merge ${{ github.ref_name }} into $TARGET_BRANCH"
+
           # Push the merged target branch back to origin
           git push origin "$TARGET_BRANCH"

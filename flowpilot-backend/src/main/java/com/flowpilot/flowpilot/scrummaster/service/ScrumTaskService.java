@@ -6,16 +6,21 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.flowpilot.flowpilot.common.event.ScrumTaskChangedEvent;
 import com.flowpilot.flowpilot.common.model.User;
 import com.flowpilot.flowpilot.common.repository.UserRepository;
 import com.flowpilot.flowpilot.scrummaster.dto.ScrumTaskDto;
 import com.flowpilot.flowpilot.scrummaster.exception.ScrumNotFoundException;
 import com.flowpilot.flowpilot.scrummaster.exception.ScrumValidationException;
+import com.flowpilot.flowpilot.scrummaster.model.ScrumAttachment;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumSprint;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumTask;
+import com.flowpilot.flowpilot.scrummaster.repository.ScrumAttachmentRepository;
+import com.flowpilot.flowpilot.scrummaster.repository.ScrumCommentRepository;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumSprintRepository;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumTaskRepository;
 
@@ -49,6 +54,10 @@ public class ScrumTaskService {
     private final UserRepository userRepository;
     private final com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository;
     private final com.flowpilot.flowpilot.scrummaster.repository.ScrumSubtaskRepository subtaskRepository;
+    private final ScrumCommentRepository commentRepository;
+    private final ScrumAttachmentRepository attachmentRepository;
+    private final ScrumFileStore fileStore;
+    private final ApplicationEventPublisher eventPublisher;
 
 
     public ScrumTaskService(
@@ -56,13 +65,21 @@ public class ScrumTaskService {
             ScrumSprintRepository sprintRepository,
             UserRepository userRepository,
             com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository,
-            com.flowpilot.flowpilot.scrummaster.repository.ScrumSubtaskRepository subtaskRepository
+            com.flowpilot.flowpilot.scrummaster.repository.ScrumSubtaskRepository subtaskRepository,
+            ScrumCommentRepository commentRepository,
+            ScrumAttachmentRepository attachmentRepository,
+            ScrumFileStore fileStore,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.taskRepository = taskRepository;
         this.sprintRepository = sprintRepository;
         this.userRepository = userRepository;
         this.superAdminUserRepository = superAdminUserRepository;
         this.subtaskRepository = subtaskRepository;
+        this.commentRepository = commentRepository;
+        this.attachmentRepository = attachmentRepository;
+        this.fileStore = fileStore;
+        this.eventPublisher = eventPublisher;
     }
 
 
@@ -212,6 +229,9 @@ public class ScrumTaskService {
                         : parsePriority(request.priority())
         );
 
+        task.setWorkType(normalizeWorkType(request.workType()));
+        task.setUserStoryId(trimToNull(request.userStoryId()));
+
         task.setStoryPoints(
                 request.storyPoints() == null
                         ? 0
@@ -253,7 +273,9 @@ public class ScrumTaskService {
                         : parseStatus(request.status())
         );
 
-        return toCard(taskRepository.save(task));
+        ScrumTask saved = taskRepository.save(task);
+        eventPublisher.publishEvent(new ScrumTaskChangedEvent(saved.getId()));
+        return toCard(saved);
     }
 
 
@@ -297,6 +319,14 @@ public class ScrumTaskService {
 
         if (request.priority() != null) {
             task.setPriority(parsePriority(request.priority()));
+        }
+
+        if (request.workType() != null) {
+            task.setWorkType(normalizeWorkType(request.workType()));
+        }
+
+        if (request.userStoryId() != null) {
+            task.setUserStoryId(trimToNull(request.userStoryId()));
         }
 
         if (request.storyPoints() != null) {
@@ -358,7 +388,9 @@ public class ScrumTaskService {
             task.setBlockedReason(blockedReason);
         }
 
-        return toCard(taskRepository.save(task));
+        ScrumTask saved = taskRepository.save(task);
+        eventPublisher.publishEvent(new ScrumTaskChangedEvent(saved.getId()));
+        return toCard(saved);
     }
 
 
@@ -376,6 +408,8 @@ public class ScrumTaskService {
         copy.setTitle(source.getTitle());
         copy.setDescription(source.getDescription());
         copy.setPriority(source.getPriority());
+        copy.setWorkType(source.getWorkType());
+        copy.setUserStoryId(source.getUserStoryId());
         copy.setStoryPoints(source.getStoryPoints());
         copy.setEstimatedHours(source.getEstimatedHours());
         copy.setDueDate(source.getDueDate());
@@ -392,7 +426,9 @@ public class ScrumTaskService {
         copy.setSprint(null);
         copy.moveTo(ScrumTask.Status.BACKLOG);
 
-        return toCard(taskRepository.save(copy));
+        ScrumTask saved = taskRepository.save(copy);
+        eventPublisher.publishEvent(new ScrumTaskChangedEvent(saved.getId()));
+        return toCard(saved);
     }
 
 
@@ -407,6 +443,17 @@ public class ScrumTaskService {
         ScrumTask task = requireTask(taskId);
 
         ScrumTaskDto.Card deleted = toCard(task);
+
+        // Clean up dependent child rows and stored files cleanly before removing the task
+        subtaskRepository.deleteByTaskId(taskId);
+        commentRepository.deleteByTaskId(taskId);
+        List<ScrumAttachment> attachments = attachmentRepository.findByTaskIdOrderByUploadedAtAsc(taskId);
+        for (ScrumAttachment attachment : attachments) {
+            if (attachment.getStorageKey() != null) {
+                fileStore.delete(attachment.getStorageKey());
+            }
+        }
+        attachmentRepository.deleteByTaskId(taskId);
 
         taskRepository.delete(task);
 
@@ -569,8 +616,18 @@ public class ScrumTaskService {
                 subtaskCount,
                 completedSubtaskCount,
                 task.getProjectId(),
-                null
+                null,
+                task.getWorkType() == null || task.getWorkType().isBlank() ? "TASK" : task.getWorkType(),
+                task.getUserStoryId()
         );
+    }
+
+    private String normalizeWorkType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "TASK";
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > 40 ? trimmed.substring(0, 40) : trimmed;
     }
 
     /** Splits the stored label column: trimmed, blanks dropped, de-duplicated. */
@@ -645,13 +702,13 @@ public class ScrumTaskService {
      * older task already owns. existsByTaskKey is the final guard for the case
      * where two creates race for the same number.
      */
-    private String nextTaskKey() {
+    private synchronized String nextTaskKey() {
 
         int highest = 0;
 
-        for (ScrumTask task : taskRepository.findAll()) {
+        for (String key : taskRepository.findAllTaskKeys()) {
 
-            Integer suffix = numericSuffix(task.getTaskKey());
+            Integer suffix = numericSuffix(key);
 
             if (suffix != null && suffix > highest) {
                 highest = suffix;

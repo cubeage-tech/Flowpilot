@@ -5,7 +5,12 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "qa_bug_reports")
+@Table(name = "qa_bug_reports", indexes = {
+    @Index(name = "idx_qa_bug_project_id", columnList = "project_id"),
+    @Index(name = "idx_qa_bug_status", columnList = "status"),
+    @Index(name = "idx_qa_bug_created_by", columnList = "created_by"),
+    @Index(name = "idx_qa_bug_linked_task_id", columnList = "linked_task_id")
+})
 public class QABugReport {
 
     @Id

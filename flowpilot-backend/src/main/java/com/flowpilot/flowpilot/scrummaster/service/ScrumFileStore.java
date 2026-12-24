@@ -3,6 +3,7 @@ package com.flowpilot.flowpilot.scrummaster.service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
@@ -14,8 +15,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import com.flowpilot.flowpilot.scrummaster.exception.ScrumNotFoundException;
 import com.flowpilot.flowpilot.scrummaster.exception.ScrumValidationException;
@@ -42,12 +53,34 @@ public class ScrumFileStore {
     private static final Logger log = LoggerFactory.getLogger(ScrumFileStore.class);
 
     private final Path root;
+    private final S3Client s3Client;
+    private final String s3Bucket;
 
     public ScrumFileStore(
             @Value("${scrum.attachments.dir:${java.io.tmpdir}/flowpilot-scrum-attachments}")
-            String directory
+            String directory,
+            @Value("${STORAGE_ENDPOINT:}") String storageEndpoint,
+            @Value("${STORAGE_BUCKET:flowpilot-attachments}") String storageBucket,
+            @Value("${STORAGE_ACCESS_KEY:}") String storageAccessKey,
+            @Value("${STORAGE_SECRET_KEY:}") String storageSecretKey,
+            @Value("${STORAGE_REGION:us-east-1}") String storageRegion
     ) {
         this.root = Paths.get(directory).toAbsolutePath().normalize();
+        this.s3Bucket = storageBucket;
+        if (storageEndpoint != null && !storageEndpoint.isBlank()
+                && storageAccessKey != null && !storageAccessKey.isBlank()
+                && storageSecretKey != null && !storageSecretKey.isBlank()) {
+            this.s3Client = S3Client.builder()
+                    .endpointOverride(URI.create(storageEndpoint.trim()))
+                    .region(Region.of(storageRegion))
+                    .credentialsProvider(StaticCredentialsProvider.create(
+                            AwsBasicCredentials.create(storageAccessKey.trim(), storageSecretKey.trim())))
+                    .forcePathStyle(true)
+                    .build();
+            log.info("ScrumFileStore initialized with S3/Supabase Storage bucket '{}'", storageBucket);
+        } else {
+            this.s3Client = null;
+        }
     }
 
 
@@ -67,6 +100,19 @@ public class ScrumFileStore {
         }
 
         String key = UUID.randomUUID() + extensionOf(originalName);
+
+        if (s3Client != null) {
+            try {
+                byte[] bytes = data.readAllBytes();
+                s3Client.putObject(
+                        PutObjectRequest.builder().bucket(s3Bucket).key(key).build(),
+                        RequestBody.fromBytes(bytes));
+                return key;
+            } catch (IOException ex) {
+                throw new UncheckedIOException("Could not read attachment stream for " + key, ex);
+            }
+        }
+
         Path target = resolve(key);
 
         try {
@@ -89,6 +135,15 @@ public class ScrumFileStore {
     @SuppressWarnings("null")
     public Resource load(String key) {
 
+        if (s3Client != null) {
+            try {
+                return new InputStreamResource(s3Client.getObject(
+                        GetObjectRequest.builder().bucket(s3Bucket).key(key).build()));
+            } catch (NoSuchKeyException ex) {
+                throw new ScrumNotFoundException("The stored file for this attachment is missing");
+            }
+        }
+
         Path source = resolve(key);
 
         if (!Files.isRegularFile(source)) {
@@ -102,6 +157,11 @@ public class ScrumFileStore {
 
     /** Deleting bytes that are already gone is not an error. */
     public void delete(String key) {
+
+        if (s3Client != null) {
+            s3Client.deleteObject(DeleteObjectRequest.builder().bucket(s3Bucket).key(key).build());
+            return;
+        }
 
         Path target = resolve(key);
 

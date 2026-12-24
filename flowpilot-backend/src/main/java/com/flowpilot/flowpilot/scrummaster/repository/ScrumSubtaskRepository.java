@@ -12,6 +12,8 @@ public interface ScrumSubtaskRepository extends JpaRepository<ScrumSubtask, Long
 
     List<ScrumSubtask> findByTaskIdOrderByIdAsc(Long taskId);
 
+    List<ScrumSubtask> findByTaskIdInOrderByIdAsc(java.util.Collection<Long> taskIds);
+
     int countByTaskId(Long taskId);
 
     int countByTaskIdAndCompletedTrue(Long taskId);

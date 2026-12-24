@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { LayoutGrid, Layers, Clock, Bell, MessageSquare, RotateCcw } from 'lucide-react';
 import { DashboardLayout } from '../common/DashboardLayout';
-import { DeveloperDashboardView } from './DeveloperDashboardView';
-import { DeveloperSprintBoard } from './DeveloperSprintBoard';
-import { DeveloperTimeLog } from './DeveloperTimeLog';
-import { DeveloperMentions } from './DeveloperMentions';
-import { ScrumStandups } from '../scrummaster/ScrumStandups';
-import { ScrumRetrospective } from '../scrummaster/ScrumRetrospective';
+import { TabLoadingFallback } from '../common/TabLoadingFallback';
+
+const DeveloperDashboardView = lazy(() => import('./DeveloperDashboardView'));
+const DeveloperSprintBoard = lazy(() => import('./DeveloperSprintBoard'));
+const DeveloperTimeLog = lazy(() => import('./DeveloperTimeLog'));
+const DeveloperMentions = lazy(() => import('./DeveloperMentions'));
+const ScrumStandups = lazy(() => import('../scrummaster/ScrumStandups').then((m) => ({ default: m.ScrumStandups })));
+const ScrumRetrospective = lazy(() => import('../scrummaster/ScrumRetrospective').then((m) => ({ default: m.ScrumRetrospective })));
 
 const roleConfig = {
   label: 'SENIOR FRONTEND DEVELOPER',
@@ -67,12 +69,14 @@ export const DeveloperLayout: React.FC<Props> = ({ onLogout }) => {
       notifications={notifications}
       profileConfig={profileConfig}
     >
-      {activeTab === 'My Dashboard' && <DeveloperDashboardView />}
-      {activeTab === 'Sprint Board' && <DeveloperSprintBoard />}
-      {activeTab === 'Daily Standup' && <ScrumStandups readOnly={true} />}
-      {activeTab === 'Retrospective' && <ScrumRetrospective readOnly={true} />}
-      {activeTab === 'Time Log' && <DeveloperTimeLog />}
-      {activeTab === 'Mentions' && <DeveloperMentions />}
+      <Suspense fallback={<TabLoadingFallback />}>
+        {activeTab === 'My Dashboard' && <DeveloperDashboardView />}
+        {activeTab === 'Sprint Board' && <DeveloperSprintBoard />}
+        {activeTab === 'Daily Standup' && <ScrumStandups readOnly={true} />}
+        {activeTab === 'Retrospective' && <ScrumRetrospective readOnly={true} />}
+        {activeTab === 'Time Log' && <DeveloperTimeLog />}
+        {activeTab === 'Mentions' && <DeveloperMentions />}
+      </Suspense>
     </DashboardLayout>
   );
 };

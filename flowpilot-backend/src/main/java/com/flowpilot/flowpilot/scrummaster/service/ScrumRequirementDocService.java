@@ -2,6 +2,8 @@ package com.flowpilot.flowpilot.scrummaster.service;
 
 import com.flowpilot.flowpilot.scrummaster.dto.ScrumProjectDto;
 import com.flowpilot.flowpilot.scrummaster.dto.ScrumRequirementDocDto;
+import com.flowpilot.flowpilot.scrummaster.exception.ScrumNotFoundException;
+import com.flowpilot.flowpilot.scrummaster.exception.ScrumValidationException;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumRequirementDoc;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumRequirementDocRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,10 +30,22 @@ public class ScrumRequirementDocService {
         return docs.stream().map(this::toDto).toList();
     }
 
+    private String validateFileUrl(String fileUrl) {
+        if (fileUrl == null || fileUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = fileUrl.trim();
+        String lower = trimmed.toLowerCase();
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+            throw new ScrumValidationException("Document URL must use http:// or https://");
+        }
+        return trimmed;
+    }
+
     @Transactional(readOnly = true)
     public ScrumRequirementDocDto getDocumentById(Long id) {
         ScrumRequirementDoc doc = docRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Document not found with ID: " + id));
+                .orElseThrow(() -> new ScrumNotFoundException("Document not found with ID: " + id));
         return toDto(doc);
     }
 
@@ -41,7 +55,7 @@ public class ScrumRequirementDocService {
                 .title(dto.getTitle() != null ? dto.getTitle().trim() : "Untitled Requirement")
                 .docType(dto.getDocType() != null ? dto.getDocType() : "PRD")
                 .content(dto.getContent())
-                .fileUrl(dto.getFileUrl())
+                .fileUrl(validateFileUrl(dto.getFileUrl()))
                 .version(dto.getVersion() != null && !dto.getVersion().isBlank() ? dto.getVersion() : "v1.0")
                 .status(dto.getStatus() != null && !dto.getStatus().isBlank() ? dto.getStatus() : "Draft")
                 .createdBy(dto.getCreatedBy() != null ? dto.getCreatedBy() : "Scrum Master")
@@ -53,7 +67,7 @@ public class ScrumRequirementDocService {
 
     public ScrumRequirementDocDto updateDocument(Long id, ScrumRequirementDocDto dto) {
         ScrumRequirementDoc doc = docRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Document not found with ID: " + id));
+                .orElseThrow(() -> new ScrumNotFoundException("Document not found with ID: " + id));
 
         if (dto.getTitle() != null && !dto.getTitle().isBlank()) {
             doc.setTitle(dto.getTitle().trim());
@@ -65,7 +79,7 @@ public class ScrumRequirementDocService {
             doc.setContent(dto.getContent());
         }
         if (dto.getFileUrl() != null) {
-            doc.setFileUrl(dto.getFileUrl());
+            doc.setFileUrl(validateFileUrl(dto.getFileUrl()));
         }
         if (dto.getVersion() != null && !dto.getVersion().isBlank()) {
             doc.setVersion(dto.getVersion());

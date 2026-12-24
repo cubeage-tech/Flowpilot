@@ -115,7 +115,16 @@ export function PMAnalytics() {
 
   const fetchAnalytics = async () => {
     try {
-      const response = await fetch(API_URL);
+      const token =
+        localStorage.getItem("token") ||
+        localStorage.getItem("jwt") ||
+        localStorage.getItem("accessToken");
+      const response = await fetch(API_URL, {
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
 
       if (!response.ok) {
         throw new Error(

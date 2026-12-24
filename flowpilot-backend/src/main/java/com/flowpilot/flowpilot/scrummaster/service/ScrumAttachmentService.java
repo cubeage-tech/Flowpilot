@@ -1,10 +1,15 @@
 package com.flowpilot.flowpilot.scrummaster.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -77,6 +82,108 @@ public class ScrumAttachmentService {
     }
 
 
+    private static final Set<String> ALLOWED_MIME_TYPES = Set.of(
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "text/csv",
+            "application/json",
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            ".png", ".jpg", ".jpeg", ".gif", ".webp",
+            ".pdf", ".txt", ".csv", ".json", ".zip", ".doc", ".docx", ".xls", ".xlsx"
+    );
+
+    private static final Set<String> BLOCKED_EXTENSIONS = Set.of(
+            ".exe", ".bat", ".cmd", ".sh", ".ps1", ".js", ".mjs", ".html", ".htm", ".svg", ".php", ".jsp"
+    );
+
+    private void validateFileType(String fileName, String rawContentType, byte[] bytes) {
+        String lowerName = fileName.toLowerCase(Locale.ROOT);
+        for (String ext : BLOCKED_EXTENSIONS) {
+            if (lowerName.endsWith(ext)) {
+                throw new ScrumValidationException("File type not allowed: " + ext);
+            }
+        }
+        String matchedExt = ALLOWED_EXTENSIONS.stream()
+                .filter(lowerName::endsWith)
+                .findFirst()
+                .orElseThrow(() -> new ScrumValidationException("Unsupported file extension for attachment."));
+
+        String contentType = cleanContentType(rawContentType).toLowerCase(Locale.ROOT);
+        if (!ALLOWED_MIME_TYPES.contains(contentType)) {
+            throw new ScrumValidationException("Unsupported file content type: " + contentType);
+        }
+
+        verifyMagicBytes(matchedExt, bytes);
+    }
+
+    private void verifyMagicBytes(String ext, byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            throw new ScrumValidationException("An empty file cannot be attached");
+        }
+        switch (ext) {
+            case ".png" -> {
+                if (bytes.length < 4 || (bytes[0] & 0xFF) != 0x89 || bytes[1] != 'P' || bytes[2] != 'N' || bytes[3] != 'G') {
+                    throw new ScrumValidationException("File content does not match PNG signature.");
+                }
+            }
+            case ".jpg", ".jpeg" -> {
+                if (bytes.length < 3 || (bytes[0] & 0xFF) != 0xFF || (bytes[1] & 0xFF) != 0xD8 || (bytes[2] & 0xFF) != 0xFF) {
+                    throw new ScrumValidationException("File content does not match JPEG signature.");
+                }
+            }
+            case ".gif" -> {
+                if (bytes.length < 4 || bytes[0] != 'G' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != '8') {
+                    throw new ScrumValidationException("File content does not match GIF signature.");
+                }
+            }
+            case ".webp" -> {
+                if (bytes.length < 12 || bytes[0] != 'R' || bytes[1] != 'I' || bytes[2] != 'F' || bytes[3] != 'F'
+                        || bytes[8] != 'W' || bytes[9] != 'E' || bytes[10] != 'B' || bytes[11] != 'P') {
+                    throw new ScrumValidationException("File content does not match WEBP signature.");
+                }
+            }
+            case ".pdf" -> {
+                if (bytes.length < 4 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F') {
+                    throw new ScrumValidationException("File content does not match PDF signature.");
+                }
+            }
+            case ".zip", ".docx", ".xlsx" -> {
+                if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K'
+                        || (bytes[2] != 0x03 && bytes[2] != 0x05 && bytes[2] != 0x07)) {
+                    throw new ScrumValidationException("File content does not match archive/Office signature.");
+                }
+            }
+            case ".doc", ".xls" -> {
+                if (bytes.length < 4 || (bytes[0] & 0xFF) != 0xD0 || (bytes[1] & 0xFF) != 0xCF
+                        || (bytes[2] & 0xFF) != 0x11 || (bytes[3] & 0xFF) != 0xE0) {
+                    throw new ScrumValidationException("File content does not match legacy Office signature.");
+                }
+            }
+            case ".txt", ".csv", ".json" -> {
+                int checkLen = Math.min(bytes.length, 4096);
+                for (int i = 0; i < checkLen; i++) {
+                    if (bytes[i] == 0) {
+                        throw new ScrumValidationException("Text attachment contains unexpected binary content.");
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
     @Transactional
     public ScrumAttachmentDto.Attachment upload(
             Long taskId,
@@ -97,6 +204,13 @@ public class ScrumAttachmentService {
         }
 
         String fileName = displayName(file.getOriginalFilename());
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Could not read the uploaded file for task " + taskId, ex);
+        }
+        validateFileType(fileName, file.getContentType(), bytes);
 
         // Every check that can still refuse this upload runs before a single
         // byte is written, so a rejection cannot leave a file behind that no
@@ -105,7 +219,7 @@ public class ScrumAttachmentService {
 
         String storageKey;
 
-        try (InputStream data = file.getInputStream()) {
+        try (InputStream data = new ByteArrayInputStream(bytes)) {
             storageKey = fileStore.store(data, fileName);
         } catch (IOException ex) {
             // Unchecked, so the module's handler logs the cause and answers

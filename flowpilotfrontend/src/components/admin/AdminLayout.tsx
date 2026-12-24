@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { LayoutGrid, Users, FolderKanban, Layers, FileText, Bell, Settings } from 'lucide-react';
 import { DashboardLayout } from '../common/DashboardLayout';
-import { AdminDashboardView } from './AdminDashboardView';
-import { AdminUsers } from './AdminUsers';
-import { AdminDepartments } from './AdminDepartments';
-import  AdminProjects  from './AdminProjects';
-import { AdminReports } from './AdminReports';
-import { AdminNotifications } from './AdminNotifications';
-import { AdminSettings } from './AdminSettings';
+import { TabLoadingFallback } from '../common/TabLoadingFallback';
+
+const AdminDashboardView = lazy(() => import('./AdminDashboardView').then((m) => ({ default: m.AdminDashboardView })));
+const AdminUsers = lazy(() => import('./AdminUsers').then((m) => ({ default: m.AdminUsers })));
+const AdminDepartments = lazy(() => import('./AdminDepartments').then((m) => ({ default: m.AdminDepartments })));
+const AdminProjects = lazy(() => import('./AdminProjects'));
+const AdminReports = lazy(() => import('./AdminReports').then((m) => ({ default: m.AdminReports })));
+const AdminNotifications = lazy(() => import('./AdminNotifications').then((m) => ({ default: m.AdminNotifications })));
+const AdminSettings = lazy(() => import('./AdminSettings').then((m) => ({ default: m.AdminSettings })));
 
 const roleConfig = {
   label: 'SYSTEM ADMINISTRATOR',
@@ -82,7 +84,9 @@ export const AdminLayout: React.FC<Props> = ({ onLogout }) => {
       notifications={notifications}
       profileConfig={profileConfig}
     >
-      {renderContent()}
+      <Suspense fallback={<TabLoadingFallback />}>
+        {renderContent()}
+      </Suspense>
     </DashboardLayout>
   );
 };

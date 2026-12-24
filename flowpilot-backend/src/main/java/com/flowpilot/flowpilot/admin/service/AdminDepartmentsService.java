@@ -2,16 +2,20 @@ package com.flowpilot.flowpilot.admin.service;
 
 import com.flowpilot.flowpilot.admin.dto.AdminDepartmentDto;
 import com.flowpilot.flowpilot.admin.model.AdminDepartment;
+import com.flowpilot.flowpilot.admin.model.AdminDepartmentMember;
 import com.flowpilot.flowpilot.admin.repository.AdminDepartmentMemberRepository;
 import com.flowpilot.flowpilot.admin.repository.AdminDepartmentsRepository;
 import com.flowpilot.flowpilot.exception.ResourceNotFoundException;
 import com.flowpilot.flowpilot.superadmin.model.SuperAdminUser;
 import com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository;
+import com.flowpilot.flowpilot.superadmin.service.SuperAdminAuditLogsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -21,16 +25,20 @@ public class AdminDepartmentsService {
     private final AdminDepartmentsRepository repository;
     private final AdminDepartmentMemberRepository memberRepository;
     private final SuperAdminUserRepository superAdminUserRepository;
+    private final SuperAdminAuditLogsService auditLogsService;
 
     @Transactional(readOnly = true)
     public List<AdminDepartment> getAllDepartments() {
         List<AdminDepartment> departments = repository.findAll();
         List<SuperAdminUser> allUsers = superAdminUserRepository.findAll();
+        Map<Long, Long> registeredCounts = memberRepository.findAll().stream()
+                .filter(m -> m.getDepartment() != null && m.getDepartment().getId() != null)
+                .collect(Collectors.groupingBy(m -> m.getDepartment().getId(), Collectors.counting()));
 
         for (AdminDepartment department : departments) {
             String deptName = department.getName() != null ? department.getName().trim().toLowerCase() : "";
 
-            int registeredMembers = memberRepository.findByDepartment(department).size();
+            int registeredMembers = registeredCounts.getOrDefault(department.getId(), 0L).intValue();
             long assignedUsers = allUsers.stream()
                     .filter(u -> {
                         if (u.getDepartment() == null || u.getDepartment().isBlank()) return false;
@@ -77,7 +85,9 @@ public class AdminDepartmentsService {
                 .progress(dto.getProgress() != null ? dto.getProgress() : 0)
                 .build();
 
-        return repository.save(department);
+        AdminDepartment saved = repository.save(department);
+        auditLogsService.recordQuietly("DEPARTMENT_CREATED", "AdminDepartment", String.valueOf(saved.getId()));
+        return saved;
     }
 
     public AdminDepartment updateDepartment(Long departmentId, AdminDepartmentDto dto) {
@@ -109,7 +119,9 @@ public class AdminDepartmentsService {
         int memberCount = memberRepository.findByDepartment(department).size();
         department.setMembers(memberCount);
 
-        return repository.save(department);
+        AdminDepartment saved = repository.save(department);
+        auditLogsService.recordQuietly("DEPARTMENT_UPDATED", "AdminDepartment", String.valueOf(saved.getId()));
+        return saved;
     }
 
     public void deleteDepartment(Long departmentId) {
@@ -122,5 +134,6 @@ public class AdminDepartmentsService {
 
         memberRepository.deleteByDepartment(department);
         repository.delete(department);
+        auditLogsService.recordQuietly("DEPARTMENT_DELETED", "AdminDepartment", String.valueOf(departmentId));
     }
 }

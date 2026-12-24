@@ -1,4 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { apiUrl } from '../../config/api';
+
+function getAuthHeaders() {
+  const token =
+    localStorage.getItem('token') ||
+    localStorage.getItem('accessToken') ||
+    localStorage.getItem('jwtToken') ||
+    localStorage.getItem('authToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 interface NotificationSetting {
   id: number;
@@ -39,18 +50,28 @@ const initialSettings: NotificationSetting[] = [
   },
 ];
 
-const STORAGE_KEY = 'flowpilot_admin_notification_settings';
 
 export const AdminNotifications: React.FC = () => {
-  const [settings, setSettings] = useState<NotificationSetting[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch (e) {
-      console.error('Failed to parse saved notification settings:', e);
-    }
-    return initialSettings;
-  });
+  const [settings, setSettings] = useState<NotificationSetting[]>(initialSettings);
+
+  useEffect(() => {
+    let active = true;
+    axios
+      .get<{ notifications?: NotificationSetting[] }>(apiUrl('/api/admin/settings'), {
+        headers: getAuthHeaders(),
+      })
+      .then((res) => {
+        if (active && Array.isArray(res.data?.notifications) && res.data.notifications.length > 0) {
+          setSettings(res.data.notifications);
+        }
+      })
+      .catch((e) => {
+        console.error('Failed to load notification settings:', e);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [toastMessage, setToastMessage] = useState('');
 
@@ -69,11 +90,11 @@ export const AdminNotifications: React.FC = () => {
             }
           : setting
       );
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      } catch (e) {
-        console.error('Failed to save notification settings:', e);
-      }
+      axios
+        .put(apiUrl('/api/admin/settings'), { notifications: updated }, { headers: getAuthHeaders() })
+        .catch((e) => {
+          console.error('Failed to save notification settings:', e);
+        });
       return updated;
     });
 

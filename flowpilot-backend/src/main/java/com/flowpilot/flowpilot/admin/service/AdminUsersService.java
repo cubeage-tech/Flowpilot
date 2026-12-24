@@ -5,6 +5,7 @@ import com.flowpilot.flowpilot.superadmin.dto.SuperAdminUserDto;
 import com.flowpilot.flowpilot.superadmin.model.SuperAdminUser;
 import com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository;
 
+import com.flowpilot.flowpilot.superadmin.service.SuperAdminAuditLogsService;
 import com.flowpilot.flowpilot.superadmin.service.SuperAdminUsersService;
 
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class AdminUsersService {
     private final UserRepository commonUserRepository;
 
     private final SuperAdminUsersService superAdminUsersService;
+    private final SuperAdminAuditLogsService auditLogsService;
 
 
     // =========================================================
@@ -354,7 +356,7 @@ public class AdminUsersService {
          * still contains the old email at this point.
          */
         commonUserRepository
-                .findByEmail(oldEmail)
+                .findByEmailIgnoreCase(oldEmail)
                 .ifPresent(loginUser -> {
 
                     loginUser.setName(
@@ -374,7 +376,7 @@ public class AdminUsersService {
                     );
                 });
 
-
+        auditLogsService.recordQuietly("USER_UPDATED", "SuperAdminUser", String.valueOf(updated.getEmployeeId()));
         return convertToDto(updated);
     }
 
@@ -428,7 +430,7 @@ public class AdminUsersService {
         SuperAdminUser updated =
                 userRepository.save(user);
 
-
+        auditLogsService.recordQuietly("USER_STATUS_TOGGLED", "SuperAdminUser", String.valueOf(updated.getEmployeeId()));
         return convertToDto(updated);
     }
 

@@ -5,13 +5,18 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "super_admin_audit_logs")
+@Table(name = "super_admin_audit_logs", indexes = {
+    @Index(name = "idx_audit_created_at", columnList = "created_at"),
+    @Index(name = "idx_audit_action", columnList = "action"),
+    @Index(name = "idx_audit_user_name", columnList = "user_name")
+})
 public class SuperAdminAuditLog {
 
     @Id

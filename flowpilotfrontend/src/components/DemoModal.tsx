@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Play, CheckCircle } from 'lucide-react';
-import demoVideo from '../assets/flowpilot demo.mp4';
+const demoVideo = import.meta.env.VITE_DEMO_VIDEO_URL || '/flowpilot-demo.mp4';
 
 interface DemoModalProps {
   isOpen: boolean;
@@ -12,7 +12,7 @@ export const DemoModal: React.FC<DemoModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-5" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label="Flowpilot Demo" className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-5" onClick={onClose}>
       <div className="bg-white w-full max-w-[580px] p-8 rounded-3xl relative shadow-2xl" onClick={e => e.stopPropagation()}>
         <button 
           onClick={onClose}

@@ -1,5 +1,8 @@
 package com.flowpilot.flowpilot.developer.dto;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -12,8 +15,14 @@ public class DeveloperTimeLogDto {
     // ============================================
     public static class CreateRequest {
 
+        @NotBlank(message = "Task is required")
         private String task;
+
+        @NotNull(message = "Hours are required")
+        @DecimalMin(value = "0.01", message = "Hours must be greater than 0")
         private BigDecimal hours;
+
+        @NotBlank(message = "Notes are required")
         private String notes;
 
         public CreateRequest() {

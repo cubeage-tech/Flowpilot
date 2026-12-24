@@ -64,11 +64,10 @@ public class SuperAdminUsersController {
             @PathVariable Long employeeId,
             @RequestBody(required = false) java.util.Map<String, String> body) {
         String customPassword = body != null ? body.get("newPassword") : null;
-        String newPassword = usersService.resetPassword(employeeId, customPassword);
+        usersService.resetPassword(employeeId, customPassword);
         return ResponseEntity.ok(java.util.Map.of(
                 "success", true,
-                "message", "Password reset successfully and emailed to user",
-                "newPassword", newPassword
+                "message", "Password reset successfully and emailed to user"
         ));
     }
 }

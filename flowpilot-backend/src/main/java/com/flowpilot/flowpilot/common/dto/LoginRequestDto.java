@@ -1,5 +1,6 @@
 package com.flowpilot.flowpilot.common.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
@@ -11,8 +12,14 @@ import lombok.ToString;
 @Builder
 public class LoginRequestDto {
 
+    @NotBlank(message = "Email is required")
     private String email;
+
+    @ToString.Exclude
+    @NotBlank(message = "Password is required")
     private String password;
+
+    @NotBlank(message = "Role is required")
     private String role;
 
     public LoginRequestDto() {

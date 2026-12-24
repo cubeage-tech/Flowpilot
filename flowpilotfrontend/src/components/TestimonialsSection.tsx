@@ -4,7 +4,7 @@ import { Star } from 'lucide-react';
 export const TestimonialsSection: React.FC = () => {
   const testimonials = [
     {
-      text: '"IPMT transformed our 60-person engineering org. Sprint planning went from a 3-hour meeting to 40 minutes. The burndown visibility alone saved us a failed quarter."',
+      text: '"Flowpilot transformed our 60-person engineering org. Sprint planning went from a 3-hour meeting to 40 minutes. The burndown visibility alone saved us a failed quarter."',
       name: 'Radhika Mehta',
       title: 'VP Engineering • TechScale India',
       initials: 'RM',
@@ -12,7 +12,7 @@ export const TestimonialsSection: React.FC = () => {
       avatarBg: 'bg-emerald-400'
     },
     {
-      text: '"We replaced Jira, Confluence, and three Excel files with IPMT. Our Scrum Masters love the velocity tracking and management loves the live KPI dashboard."',
+      text: '"We replaced Jira, Confluence, and three Excel files with Flowpilot. Our Scrum Masters love the velocity tracking and management loves the live KPI dashboard."',
       name: 'Karan Sinha',
       title: 'Director of Product • NovaBuild Labs',
       initials: 'KS',
@@ -42,8 +42,8 @@ export const TestimonialsSection: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         {testimonials.map((t, idx) => (
-          <div 
-            key={idx} 
+          <div
+            key={idx}
             className={`bg-white rounded-[28px] p-8 border border-slate-100 shadow-xl shadow-slate-900/5 border-t-4 ${t.accentColor} flex flex-col justify-between`}
           >
             <div>

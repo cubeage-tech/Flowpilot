@@ -39,7 +39,9 @@ public class ScrumTaskDto {
             Integer subtaskCount,
             Integer completedSubtaskCount,
             Long projectId,
-            String projectName
+            String projectName,
+            String workType,
+            String userStoryId
     ) {
         public Card(
                 Long id,
@@ -69,7 +71,7 @@ public class ScrumTaskDto {
                     estimatedHours, actualHours, dueDate, labels, blockedReason,
                     assigneeId, assigneeName, assigneeInitials, null, null, null,
                     reporterId, reporterName, sprintId, daysInColumn, stuck, overdue,
-                    0, 0, null, null
+                    0, 0, null, null, "TASK", null
             );
         }
 
@@ -104,7 +106,7 @@ public class ScrumTaskDto {
                     estimatedHours, actualHours, dueDate, labels, blockedReason,
                     assigneeId, assigneeName, assigneeInitials, assigneeDepartment, assigneeEmail, assigneeRole,
                     reporterId, reporterName, sprintId, daysInColumn, stuck, overdue,
-                    0, 0, null, null
+                    0, 0, null, null, "TASK", null
             );
         }
 
@@ -141,7 +143,7 @@ public class ScrumTaskDto {
                     estimatedHours, actualHours, dueDate, labels, blockedReason,
                     assigneeId, assigneeName, assigneeInitials, assigneeDepartment, assigneeEmail, assigneeRole,
                     reporterId, reporterName, sprintId, daysInColumn, stuck, overdue,
-                    subtaskCount, completedSubtaskCount, null, null
+                    subtaskCount, completedSubtaskCount, null, null, "TASK", null
             );
         }
     }
@@ -159,7 +161,9 @@ public class ScrumTaskDto {
             Long assigneeId,
             Long reporterId,
             Long sprintId,
-            Long projectId
+            Long projectId,
+            String workType,
+            String userStoryId
     ) {
         public CreateRequest(
                 String title,
@@ -175,7 +179,7 @@ public class ScrumTaskDto {
                 Long reporterId,
                 Long sprintId
         ) {
-            this(title, description, priority, status, storyPoints, estimatedHours, actualHours, dueDate, labels, assigneeId, reporterId, sprintId, null);
+            this(title, description, priority, status, storyPoints, estimatedHours, actualHours, dueDate, labels, assigneeId, reporterId, sprintId, null, null, null);
         }
     }
 
@@ -207,7 +211,9 @@ public class ScrumTaskDto {
             Boolean clearDueDate,
             Boolean clearEstimatedHours,
             Boolean clearActualHours,
-            Boolean clearLabels
+            Boolean clearLabels,
+            String workType,
+            String userStoryId
     ) {}
 
     /** A person a task can be assigned to. */

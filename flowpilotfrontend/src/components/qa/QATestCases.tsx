@@ -391,6 +391,14 @@ const QATestCases = () => {
       const updated =
         response.data as TestCase;
 
+      const nextStatus = updated?.status || status;
+
+      setAllTestCases((current) =>
+        current.map((testCase) =>
+          testCase.id === id ? { ...testCase, status: nextStatus } : testCase
+        )
+      );
+
       setTestCases(
         (current) =>
           current.map(
@@ -398,9 +406,7 @@ const QATestCases = () => {
               testCase.id === id
                 ? {
                     ...testCase,
-                    status:
-                      updated?.status ||
-                      status,
+                    status: nextStatus,
                   }
                 : testCase
           )

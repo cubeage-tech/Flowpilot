@@ -1,5 +1,6 @@
 package com.flowpilot.flowpilot.pm.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -7,8 +8,10 @@ public class PMProjectDto {
 
     private Long id;
 
+    @NotBlank(message = "Project code is required")
     private String projectCode;
 
+    @NotBlank(message = "Project name is required")
     private String projectName;
 
     private String sprint;

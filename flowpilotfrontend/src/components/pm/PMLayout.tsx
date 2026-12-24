@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { LayoutGrid, Layers, Flame, CheckSquare, Users, Activity, MessageSquare, RotateCcw } from 'lucide-react';
 import { DashboardLayout } from '../common/DashboardLayout';
-import { PMDashboardView } from './PMDashboardView';
-import { PMProjects } from './PMProjects';
-import { PMSprintPlanning } from './PMSprintPlanning';
-import { PMTaskBoard } from './PMTaskBoard';
-import { PMWorkload } from './PMWorkload';
-import { PMAnalytics } from './PMAnalytics';
-import { ScrumStandups } from '../scrummaster/ScrumStandups';
-import { ScrumRetrospective } from '../scrummaster/ScrumRetrospective';
+import { TabLoadingFallback } from '../common/TabLoadingFallback';
+
+const PMDashboardView = lazy(() => import('./PMDashboardView').then((m) => ({ default: m.PMDashboardView })));
+const PMProjects = lazy(() => import('./PMProjects').then((m) => ({ default: m.PMProjects })));
+const PMSprintPlanning = lazy(() => import('./PMSprintPlanning').then((m) => ({ default: m.PMSprintPlanning })));
+const PMTaskBoard = lazy(() => import('./PMTaskBoard').then((m) => ({ default: m.PMTaskBoard })));
+const PMWorkload = lazy(() => import('./PMWorkload').then((m) => ({ default: m.PMWorkload })));
+const PMAnalytics = lazy(() => import('./PMAnalytics').then((m) => ({ default: m.PMAnalytics })));
+const ScrumStandups = lazy(() => import('../scrummaster/ScrumStandups').then((m) => ({ default: m.ScrumStandups })));
+const ScrumRetrospective = lazy(() => import('../scrummaster/ScrumRetrospective').then((m) => ({ default: m.ScrumRetrospective })));
 
 const roleConfig = {
   label: 'SENIOR PROJECT MANAGER',
@@ -73,14 +75,16 @@ export const PMLayout: React.FC<Props> = ({ onLogout }) => {
       notifications={notifications}
       profileConfig={profileConfig}
     >
-      {activeTab === 'Dashboard' && <PMDashboardView />}
-      {activeTab === 'My Projects' && <PMProjects />}
-      {activeTab === 'Sprint Planning' && <PMSprintPlanning />}
-      {activeTab === 'Task Board' && <PMTaskBoard />}
-      {activeTab === 'Team Standups' && <ScrumStandups readOnly={false} />}
-      {activeTab === 'Retrospective' && <ScrumRetrospective readOnly={false} />}
-      {activeTab === 'Team Workload' && <PMWorkload />}
-      {activeTab === 'Analytics & Reports' && <PMAnalytics />}
+      <Suspense fallback={<TabLoadingFallback />}>
+        {activeTab === 'Dashboard' && <PMDashboardView />}
+        {activeTab === 'My Projects' && <PMProjects />}
+        {activeTab === 'Sprint Planning' && <PMSprintPlanning />}
+        {activeTab === 'Task Board' && <PMTaskBoard />}
+        {activeTab === 'Team Standups' && <ScrumStandups readOnly={false} />}
+        {activeTab === 'Retrospective' && <ScrumRetrospective readOnly={false} />}
+        {activeTab === 'Team Workload' && <PMWorkload />}
+        {activeTab === 'Analytics & Reports' && <PMAnalytics />}
+      </Suspense>
     </DashboardLayout>
   );
 };

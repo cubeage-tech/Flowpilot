@@ -17,15 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.flowpilot.flowpilot.common.model.User;
 import com.flowpilot.flowpilot.common.repository.UserRepository;
+import com.flowpilot.flowpilot.qa.model.QABugReport;
+import com.flowpilot.flowpilot.qa.repository.QABugRepository;
 import com.flowpilot.flowpilot.scrummaster.dto.ScrumBoardDto;
 import com.flowpilot.flowpilot.scrummaster.dto.ScrumProjectDto;
 import com.flowpilot.flowpilot.scrummaster.dto.ScrumTaskDto;
 import com.flowpilot.flowpilot.scrummaster.exception.ScrumNotFoundException;
 import com.flowpilot.flowpilot.scrummaster.exception.ScrumValidationException;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumSprint;
+import com.flowpilot.flowpilot.scrummaster.model.ScrumSubtask;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumTask;
 import com.flowpilot.flowpilot.scrummaster.model.ScrumWipLimit;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumSprintRepository;
+import com.flowpilot.flowpilot.scrummaster.repository.ScrumSubtaskRepository;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumTaskRepository;
 import com.flowpilot.flowpilot.scrummaster.repository.ScrumWipLimitRepository;
 
@@ -81,7 +85,10 @@ public class ScrumBoardService {
     private final UserRepository userRepository;
     private final ScrumTaskService taskService;
     private final ScrumProjectService projectService;
+    private final QABugRepository qaBugRepository;
+    private final ScrumSubtaskRepository subtaskRepository;
     private final com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
 
     public ScrumBoardService(
@@ -91,7 +98,10 @@ public class ScrumBoardService {
             UserRepository userRepository,
             ScrumTaskService taskService,
             ScrumProjectService projectService,
-            com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository
+            QABugRepository qaBugRepository,
+            ScrumSubtaskRepository subtaskRepository,
+            com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository,
+            org.springframework.context.ApplicationEventPublisher eventPublisher
     ) {
         this.taskRepository = taskRepository;
         this.sprintRepository = sprintRepository;
@@ -99,7 +109,10 @@ public class ScrumBoardService {
         this.userRepository = userRepository;
         this.taskService = taskService;
         this.projectService = projectService;
+        this.qaBugRepository = qaBugRepository;
+        this.subtaskRepository = subtaskRepository;
         this.superAdminUserRepository = superAdminUserRepository;
+        this.eventPublisher = eventPublisher;
     }
 
 
@@ -168,7 +181,39 @@ public class ScrumBoardService {
                 taskRepository.findBySprintIdOrderByStatusAscTaskKeyAsc(sprint.getId());
 
         // Map in batch with single-query subtask counts
-        List<ScrumTaskDto.Card> allCards = taskService.toCards(tasks);
+        List<ScrumTaskDto.Card> taskCards = taskService.toCards(tasks);
+        List<ScrumTaskDto.Member> members = loadMembers(scopeProjectId);
+
+        // Merge QA bugs assigned/reported in QA module so they are visible on the board
+        List<ScrumTaskDto.Card> allCards = new ArrayList<>(taskCards);
+        Set<String> existingKeys = taskCards.stream()
+                .map(ScrumTaskDto.Card::taskKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        // Project sprint sub-tasks onto the board columns (To Do, In Progress, Testing, Done, Blocked)
+        if (!tasks.isEmpty()) {
+            Map<Long, ScrumTask> taskById = tasks.stream()
+                    .collect(Collectors.toMap(ScrumTask::getId, t -> t));
+            List<ScrumSubtask> sprintSubtasks = subtaskRepository.findByTaskIdInOrderByIdAsc(taskById.keySet());
+            for (ScrumSubtask subtask : sprintSubtasks) {
+                ScrumTask parent = taskById.get(subtask.getTask().getId());
+                if (parent != null) {
+                    allCards.add(toSubtaskCard(subtask, parent, members, sprint.getId()));
+                }
+            }
+        }
+
+        List<QABugReport> qaBugs = qaBugRepository.findAll();
+        for (QABugReport bug : qaBugs) {
+            if (bug.getBugId() != null && existingKeys.contains(bug.getBugId())) {
+                continue;
+            }
+            if (scopeProjectId != null && bug.getProjectId() != null && !scopeProjectId.equals(bug.getProjectId())) {
+                continue;
+            }
+            allCards.add(toQaBugCard(bug, members, sprint.getId()));
+        }
 
         // Labels come from the unfiltered set: filtering by a label must not
         // remove that label from the control the user just used
@@ -242,7 +287,7 @@ public class ScrumBoardService {
                 totalTasks,
                 totalPoints,
                 availableLabels,
-                loadMembers(scopeProjectId),
+                members,
                 columns
         );
     }
@@ -267,6 +312,32 @@ public class ScrumBoardService {
         ScrumTask.Status target = parseEnum(
                 ScrumTask.Status.class, request.status(), "board column");
 
+        // Synthetic IDs <= -1_000_000_000 represent subtasks projected onto the board
+        if (taskId <= -1_000_000_000L) {
+            long subtaskId = -(taskId + 1_000_000_000L);
+            ScrumSubtask subtask = subtaskRepository.findById(subtaskId)
+                    .orElseThrow(() -> new ScrumNotFoundException(
+                            "Subtask " + subtaskId + " not found."));
+            subtask.setStatus(target);
+            subtask.setCompleted(target == ScrumTask.Status.DONE);
+            ScrumSubtask savedSubtask = subtaskRepository.save(subtask);
+            ScrumTask parent = savedSubtask.getTask();
+            Long projId = parent != null ? parent.getProjectId() : null;
+            Long sprId = parent != null && parent.getSprint() != null ? parent.getSprint().getId() : null;
+            return toSubtaskCard(savedSubtask, parent, loadMembers(projId), sprId);
+        }
+
+        // Negative IDs (> -1_000_000_000) represent QA bug reports projected onto the board
+        if (taskId < 0) {
+            long bugRowId = -taskId;
+            QABugReport bug = qaBugRepository.findById(bugRowId)
+                    .orElseThrow(() -> new ScrumNotFoundException(
+                            "QA Bug " + bugRowId + " not found."));
+            bug.setStatus(mapStatusToQaBugStatus(target));
+            QABugReport savedBug = qaBugRepository.save(bug);
+            return toQaBugCard(savedBug, loadMembers(savedBug.getProjectId()), null);
+        }
+
         ScrumTask task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new ScrumNotFoundException(
                         "Task " + taskId + " not found."));
@@ -287,7 +358,9 @@ public class ScrumBoardService {
             task.setBlockedReason(blockedReason);
         }
 
-        return taskService.toCard(taskRepository.save(task));
+        ScrumTask saved = taskRepository.save(task);
+        eventPublisher.publishEvent(new com.flowpilot.flowpilot.common.event.ScrumTaskChangedEvent(saved.getId()));
+        return taskService.toCard(saved);
     }
 
 
@@ -644,5 +717,157 @@ public class ScrumBoardService {
         }
 
         return value.trim();
+    }
+
+    private ScrumTaskDto.Card toQaBugCard(
+            QABugReport bug,
+            List<ScrumTaskDto.Member> members,
+            Long sprintId
+    ) {
+        String assignedName = trimToNull(bug.getAssignedTo());
+        ScrumTaskDto.Member matched = null;
+        if (assignedName != null && members != null) {
+            matched = members.stream()
+                    .filter(m -> (m.name() != null && m.name().equalsIgnoreCase(assignedName))
+                            || (m.email() != null && m.email().equalsIgnoreCase(assignedName)))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        List<String> labels = new ArrayList<>();
+        labels.add("QA Bug");
+        if (bug.getEnvironment() != null && !bug.getEnvironment().isBlank()) {
+            labels.add(bug.getEnvironment().trim());
+        }
+
+        int daysInCol = 0;
+        if (bug.getCreatedAt() != null) {
+            daysInCol = (int) Math.max(0, java.time.Duration.between(bug.getCreatedAt(), java.time.LocalDateTime.now()).toDays());
+        }
+
+        return new ScrumTaskDto.Card(
+                bug.getId() == null ? -1L : -bug.getId(),
+                bug.getBugId() != null ? bug.getBugId() : "BUG-" + bug.getId(),
+                bug.getTitle(),
+                bug.getStepsToReproduce(),
+                mapQaSeverityToPriority(bug.getSeverity()),
+                mapQaBugStatusToBoardStatus(bug.getStatus()),
+                0,
+                null,
+                null,
+                null,
+                labels,
+                null,
+                matched == null ? null : matched.id(),
+                matched != null ? matched.name() : assignedName,
+                matched != null ? matched.initials() : initialsOf(assignedName),
+                matched == null ? null : matched.department(),
+                matched == null ? null : matched.email(),
+                matched == null ? null : matched.role(),
+                null,
+                bug.getCreatedBy(),
+                sprintId,
+                daysInCol,
+                false,
+                false,
+                0,
+                0,
+                bug.getProjectId(),
+                null,
+                "BUG",
+                null
+        );
+    }
+
+    private static String mapQaSeverityToPriority(String severity) {
+        if (severity == null) return ScrumTask.Priority.MEDIUM.name();
+        return switch (severity.trim().toUpperCase(Locale.ROOT)) {
+            case "CRITICAL", "BLOCKER", "HIGHEST", "P0", "S1" -> ScrumTask.Priority.HIGHEST.name();
+            case "HIGH", "MAJOR", "P1", "S2" -> ScrumTask.Priority.HIGH.name();
+            case "LOW", "MINOR", "P3", "S4" -> ScrumTask.Priority.LOW.name();
+            case "LOWEST", "TRIVIAL", "P4" -> ScrumTask.Priority.LOWEST.name();
+            default -> ScrumTask.Priority.MEDIUM.name();
+        };
+    }
+
+    private static String mapQaBugStatusToBoardStatus(String status) {
+        if (status == null) return ScrumTask.Status.TODO.name();
+        return switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "IN PROGRESS", "IN_PROGRESS", "INVESTIGATING", "ASSIGNED" -> ScrumTask.Status.IN_PROGRESS.name();
+            case "CODE REVIEW", "CODE_REVIEW", "REVIEW" -> ScrumTask.Status.CODE_REVIEW.name();
+            case "TESTING", "QA", "VERIFYING", "READY FOR QA" -> ScrumTask.Status.TESTING.name();
+            case "RESOLVED", "FIXED", "CLOSED", "DONE", "VERIFIED" -> ScrumTask.Status.DONE.name();
+            case "BLOCKED" -> ScrumTask.Status.BLOCKED.name();
+            default -> ScrumTask.Status.TODO.name();
+        };
+    }
+
+    private static String mapStatusToQaBugStatus(ScrumTask.Status status) {
+        return switch (status) {
+            case IN_PROGRESS -> "In Progress";
+            case CODE_REVIEW, TESTING -> "Testing";
+            case DONE -> "Resolved";
+            case BLOCKED -> "Blocked";
+            default -> "Open";
+        };
+    }
+
+    private ScrumTaskDto.Card toSubtaskCard(
+            ScrumSubtask subtask,
+            ScrumTask parent,
+            List<ScrumTaskDto.Member> members,
+            Long sprintId
+    ) {
+        User assignee = subtask.getAssignee();
+        ScrumTaskDto.Member matched = null;
+        if (assignee != null && members != null) {
+            matched = members.stream()
+                    .filter(m -> m.id().equals(assignee.getId()))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        String parentKey = parent != null && parent.getTaskKey() != null ? parent.getTaskKey() : "TASK";
+        ScrumTask.Status effectiveStatus = subtask.getStatus() != null
+                ? subtask.getStatus()
+                : (subtask.isCompleted() ? ScrumTask.Status.DONE : ScrumTask.Status.TODO);
+
+        int daysInCol = 0;
+        if (subtask.getCreatedAt() != null) {
+            daysInCol = (int) Math.max(0, java.time.Duration.between(subtask.getCreatedAt(), java.time.LocalDateTime.now()).toDays());
+        }
+
+        return new ScrumTaskDto.Card(
+                -(1_000_000_000L + subtask.getId()),
+                parentKey + " · S" + subtask.getId(),
+                subtask.getTitle(),
+                parent != null ? "Sub-task of " + parentKey + ": " + parent.getTitle() : null,
+                parent != null && parent.getPriority() != null ? parent.getPriority().name() : ScrumTask.Priority.MEDIUM.name(),
+                effectiveStatus.name(),
+                0,
+                null,
+                null,
+                parent != null ? parent.getDueDate() : null,
+                List.of("Subtask", parentKey),
+                null,
+                assignee == null ? null : assignee.getId(),
+                assignee == null ? null : assignee.getName(),
+                assignee == null ? "?" : ScrumTask.initialsOf(assignee.getName()),
+                matched == null ? null : matched.department(),
+                assignee == null ? null : assignee.getEmail(),
+                assignee == null ? null : assignee.getRole(),
+                null,
+                null,
+                sprintId,
+                daysInCol,
+                false,
+                false,
+                0,
+                0,
+                parent != null ? parent.getProjectId() : null,
+                null,
+                "TASK",
+                parent != null ? parent.getUserStoryId() : null
+        );
     }
 }

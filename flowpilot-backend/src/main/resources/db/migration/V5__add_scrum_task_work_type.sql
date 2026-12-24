@@ -1,0 +1,2 @@
+ALTER TABLE scrum_tasks
+    ADD COLUMN IF NOT EXISTS work_type VARCHAR(40) DEFAULT 'TASK';

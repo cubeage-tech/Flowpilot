@@ -3,43 +3,45 @@ package com.flowpilot.flowpilot.pm.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import com.flowpilot.flowpilot.common.repository.UserRepository;
-import com.flowpilot.flowpilot.pm.model.PMTask;
-import com.flowpilot.flowpilot.pm.repository.PMTaskRepository;
+import com.flowpilot.flowpilot.common.model.User;
+import com.flowpilot.flowpilot.pm.dto.PMAnalyticsTaskDto;
+import com.flowpilot.flowpilot.scrummaster.model.ScrumTask;
+import com.flowpilot.flowpilot.scrummaster.repository.ScrumTaskRepository;
 
 @Service
 public class PMAnalyticsService {
 
-    private final PMTaskRepository taskRepository;
-    private final UserRepository userRepository;
+    private final ScrumTaskRepository taskRepository;
 
-    public PMAnalyticsService(
-            PMTaskRepository taskRepository,
-            UserRepository userRepository) {
-
+    public PMAnalyticsService(ScrumTaskRepository taskRepository) {
         this.taskRepository = taskRepository;
-        this.userRepository = userRepository;
     }
 
-    @SuppressWarnings("null")
-    public List<PMTask> getAnalyticsTasks() {
+    @Transactional(readOnly = true)
+    public List<PMAnalyticsTaskDto> getAnalyticsTasks() {
+        return taskRepository.findAllWithSprintAndAssigneeOrderByCreatedAtDesc()
+                .stream()
+                .map(this::toAnalyticsDto)
+                .toList();
+    }
 
-        List<PMTask> tasks =
-                taskRepository.findAllByOrderByCreatedAtDesc();
-
-        for (PMTask task : tasks) {
-
-            if (task.getAssigneeId() != null) {
-
-                userRepository.findById(task.getAssigneeId())
-                        .ifPresent(user -> {
-                            task.setAssigneeName(user.getName());
-                            task.setAssigneeRole(user.getRole());
-                        });
-            }
-        }
-
-        return tasks;
+    private PMAnalyticsTaskDto toAnalyticsDto(ScrumTask task) {
+        User assignee = task.getAssignee();
+        return new PMAnalyticsTaskDto(
+                task.getId(),
+                task.getTaskKey(),
+                task.getTitle(),
+                task.getStatus() != null ? task.getStatus().name() : null,
+                task.getStoryPoints(),
+                task.getSprint() != null ? task.getSprint().getId() : null,
+                assignee != null ? assignee.getId() : null,
+                assignee != null ? assignee.getName() : null,
+                assignee != null ? assignee.getRole() : null,
+                task.getCreatedAt(),
+                task.getCompletedAt(),
+                task.getActualHours()
+        );
     }
 }

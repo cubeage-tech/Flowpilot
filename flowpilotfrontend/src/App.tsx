@@ -1,4 +1,5 @@
-import { useState, lazy, Suspense } from 'react';
+import React, { useState, lazy, Suspense, useCallback } from 'react';
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Header } from './components/common/Header';
 import { HeroSection } from './components/HeroSection';
 import { ProblemSection } from './components/ProblemSection';
@@ -12,10 +13,20 @@ import { AnalyticsSection } from './components/AnalyticsSection';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { RoadmapSection } from './components/RoadmapSection';
 import { SecuritySection } from './components/SecuritySection';
-import { PricingSection } from './components/PricingSection';
+// import { PricingSection } from './components/PricingSection';
 import { BottomCTASection } from './components/BottomCTASection';
 import { Footer } from './components/common/Footer';
-import { normalizeRole, APP_VIEWS, type AppView } from './routes/routes';
+import {
+  USER_ROLES,
+  ROLE_DASHBOARD_PATHS,
+  ROUTE_PATHS,
+  type UserRole,
+} from './routes/routes';
+import {
+  clearAuthStorage,
+  getAuthenticatedSession,
+  getDashboardPathForRole,
+} from './utils/auth';
 
 // ============================================
 // LAZY-LOADED COMPONENTS & DASHBOARDS
@@ -23,6 +34,7 @@ import { normalizeRole, APP_VIEWS, type AppView } from './routes/routes';
 // ============================================
 const DemoModal = lazy(() => import('./components/DemoModal').then(m => ({ default: m.DemoModal })));
 const LoginPage = lazy(() => import('./components/common/LoginPage').then(m => ({ default: m.LoginPage })));
+const ResetPasswordPage = lazy(() => import('./components/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
 const SuperAdminLayout = lazy(() => import('./components/superadmin/SuperAdminLayout').then(m => ({ default: m.SuperAdminLayout })));
 const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
 const PMLayout = lazy(() => import('./components/pm/PMLayout').then(m => ({ default: m.PMLayout })));
@@ -46,70 +58,68 @@ function PageLoadingFallback() {
   );
 }
 
-export function App() {
-  const [currentView, setCurrentView] = useState<AppView>(APP_VIEWS.LANDING);
-  const [activeRole, setActiveRole] = useState<string>('');
+interface ProtectedRoleRouteProps {
+  allowedRole: UserRole;
+  children: React.ReactElement;
+}
+
+/**
+ * Ensures only an authenticated user with a valid JWT and matching role can access the route.
+ * Redirects unauthenticated users to `/login` and mismatched roles to their own workspace.
+ */
+function ProtectedRoleRoute({ allowedRole, children }: ProtectedRoleRouteProps) {
+  const session = getAuthenticatedSession();
+  if (!session) {
+    return <Navigate to={ROUTE_PATHS.LOGIN} replace />;
+  }
+  if (session.role !== allowedRole) {
+    return <Navigate to={getDashboardPathForRole(session.role)} replace />;
+  }
+  return <Suspense fallback={<PageLoadingFallback />}>{children}</Suspense>;
+}
+
+/**
+ * Redirects authenticated users visiting `/dashboard` to their canonical role route.
+ */
+function DashboardRedirect() {
+  const session = getAuthenticatedSession();
+  if (!session) {
+    return <Navigate to={ROUTE_PATHS.LOGIN} replace />;
+  }
+  return <Navigate to={getDashboardPathForRole(session.role)} replace />;
+}
+
+/**
+ * Renders the login screen, or redirects straight to the user's dashboard if already signed in.
+ */
+function LoginRoute() {
+  const navigate = useNavigate();
+  const session = getAuthenticatedSession();
+
+  if (session) {
+    return <Navigate to={getDashboardPathForRole(session.role)} replace />;
+  }
+
+  return (
+    <Suspense fallback={<PageLoadingFallback />}>
+      <LoginPage
+        onBackToHome={() => navigate(ROUTE_PATHS.LANDING)}
+        onLoginSuccess={(role) => navigate(getDashboardPathForRole(role), { replace: true })}
+      />
+    </Suspense>
+  );
+}
+
+function LandingPage() {
+  const navigate = useNavigate();
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
-
-  if (currentView === APP_VIEWS.LOGIN) {
-    return (
-      <Suspense fallback={<PageLoadingFallback />}>
-        <LoginPage 
-          onBackToHome={() => setCurrentView(APP_VIEWS.LANDING)} 
-          onLoginSuccess={(role) => {
-            setActiveRole(role);
-            setCurrentView(APP_VIEWS.DASHBOARD);
-          }}
-        />
-      </Suspense>
-    );
-  }
-
-  if (currentView === APP_VIEWS.DASHBOARD && activeRole) {
-    const logout = () => { setActiveRole(''); setCurrentView(APP_VIEWS.LANDING); };
-    const norm = normalizeRole(activeRole);
-
-    let dashboardComponent;
-    switch (norm) {
-      case 'SUPER_ADMIN':
-        dashboardComponent = <SuperAdminLayout onLogout={logout} />;
-        break;
-      case 'ADMIN':
-        dashboardComponent = <AdminLayout onLogout={logout} />;
-        break;
-      case 'PROJECT_MANAGER':
-        dashboardComponent = <PMLayout onLogout={logout} />;
-        break;
-      case 'SCRUM_MASTER':
-        dashboardComponent = <ScrumMasterLayout onLogout={logout} />;
-        break;
-      case 'DEVELOPER':
-        dashboardComponent = <DeveloperLayout onLogout={logout} />;
-        break;
-      case 'QA_ENGINEER':
-        dashboardComponent = <QALayout onLogout={logout} />;
-        break;
-      case 'VIEWER':
-        dashboardComponent = <ViewerLayout onLogout={logout} />;
-        break;
-      default:
-        dashboardComponent = <SuperAdminLayout onLogout={logout} />;
-        break;
-    }
-
-    return (
-      <Suspense fallback={<PageLoadingFallback />}>
-        {dashboardComponent}
-      </Suspense>
-    );
-  }
 
   return (
     <div className="min-h-screen relative text-slate-900">
       {/* Floating Top Navigation */}
-      <Header 
-        onOpenDemo={() => setIsDemoModalOpen(true)} 
-        onOpenLogin={() => setCurrentView(APP_VIEWS.LOGIN)}
+      <Header
+        onOpenDemo={() => setIsDemoModalOpen(true)}
+        onOpenLogin={() => navigate(ROUTE_PATHS.LOGIN)}
       />
 
       {/* Main Landing Sections */}
@@ -126,7 +136,7 @@ export function App() {
         <TestimonialsSection />
         <RoadmapSection />
         <SecuritySection />
-        <PricingSection />
+        {/* <PricingSection /> */}
         <BottomCTASection onOpenDemo={() => setIsDemoModalOpen(true)} />
       </main>
 
@@ -143,6 +153,83 @@ export function App() {
         </Suspense>
       )}
     </div>
+  );
+}
+
+export function App() {
+  const navigate = useNavigate();
+
+  const handleLogout = useCallback(() => {
+    clearAuthStorage();
+    navigate(ROUTE_PATHS.LOGIN, { replace: true });
+  }, [navigate]);
+
+  return (
+    <Routes>
+      <Route path={ROUTE_PATHS.LANDING} element={<LandingPage />} />
+      <Route path={ROUTE_PATHS.LOGIN} element={<LoginRoute />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path={ROUTE_PATHS.DASHBOARD} element={<DashboardRedirect />} />
+
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.SUPER_ADMIN]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.SUPER_ADMIN}>
+            <SuperAdminLayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.ADMIN]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.ADMIN}>
+            <AdminLayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.PROJECT_MANAGER]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.PROJECT_MANAGER}>
+            <PMLayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.SCRUM_MASTER]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.SCRUM_MASTER}>
+            <ScrumMasterLayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.DEVELOPER]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.DEVELOPER}>
+            <DeveloperLayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.QA_ENGINEER]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.QA_ENGINEER}>
+            <QALayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+      <Route
+        path={ROLE_DASHBOARD_PATHS[USER_ROLES.VIEWER]}
+        element={
+          <ProtectedRoleRoute allowedRole={USER_ROLES.VIEWER}>
+            <ViewerLayout onLogout={handleLogout} />
+          </ProtectedRoleRoute>
+        }
+      />
+
+      <Route path="*" element={<Navigate to={ROUTE_PATHS.LANDING} replace />} />
+    </Routes>
   );
 }
 

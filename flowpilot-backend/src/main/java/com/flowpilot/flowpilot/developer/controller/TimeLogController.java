@@ -2,6 +2,7 @@ package com.flowpilot.flowpilot.developer.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,10 +12,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.flowpilot.flowpilot.developer.dto.DeveloperTimeLogDto;
 import com.flowpilot.flowpilot.developer.service.TimeLogService;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/developer/time-logs")
-@CrossOrigin(originPatterns = "*")
+@PreAuthorize("hasAnyRole('DEVELOPER', 'ADMIN', 'SUPER_ADMIN')")
 public class TimeLogController {
 
     private final TimeLogService timeLogService;
@@ -33,7 +35,7 @@ public class TimeLogController {
     // ============================================
     @PostMapping
     public ResponseEntity<?> createTimeLog(
-            @RequestBody DeveloperTimeLogDto.CreateRequest request
+            @Valid @RequestBody DeveloperTimeLogDto.CreateRequest request
     ) {
 
         try {

@@ -5,8 +5,12 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import com.flowpilot.flowpilot.common.model.User;
+import com.flowpilot.flowpilot.common.repository.UserRepository;
 import com.flowpilot.flowpilot.developer.dto.DeveloperTimeLogDto;
 import com.flowpilot.flowpilot.developer.model.DeveloperTimeLog;
 import com.flowpilot.flowpilot.developer.repository.TimeLogRepository;
@@ -17,14 +21,27 @@ public class TimeLogService {
 
     private final TimeLogRepository timeLogRepository;
     private final SuperAdminAuditLogsService auditLogsService;
+    private final UserRepository userRepository;
 
 
     public TimeLogService(
             TimeLogRepository timeLogRepository,
-            SuperAdminAuditLogsService auditLogsService
+            SuperAdminAuditLogsService auditLogsService,
+            UserRepository userRepository
     ) {
         this.timeLogRepository = timeLogRepository;
         this.auditLogsService = auditLogsService;
+        this.userRepository = userRepository;
+    }
+
+    private Long resolveCurrentUserId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return null;
+        }
+        return userRepository.findByEmailIgnoreCase(auth.getName().trim())
+                .map(User::getId)
+                .orElse(null);
     }
 
 
@@ -67,6 +84,8 @@ public class TimeLogService {
         // Create entity
         DeveloperTimeLog timeLog = new DeveloperTimeLog();
 
+        timeLog.setUserId(resolveCurrentUserId());
+
         timeLog.setTask(
                 request.getTask().trim()
         );
@@ -106,8 +125,11 @@ public class TimeLogService {
     // ============================================
     public DeveloperTimeLogDto.HistoryResponse getTimeLogHistory() {
 
-        List<DeveloperTimeLog> timeLogs =
-                timeLogRepository.findAllByOrderByLogDateDescCreatedAtDesc();
+        Long currentUserId = resolveCurrentUserId();
+
+        List<DeveloperTimeLog> timeLogs = currentUserId != null
+                ? timeLogRepository.findByUserIdOrderByLogDateDescCreatedAtDesc(currentUserId)
+                : timeLogRepository.findAllByOrderByLogDateDescCreatedAtDesc();
 
 
         List<DeveloperTimeLogDto.Response> entries =
@@ -130,12 +152,10 @@ public class TimeLogService {
                 startOfWeek.plusWeeks(1);
 
 
-        // Get weekly hours
-        BigDecimal weeklyTotal =
-                timeLogRepository.getTotalHoursForWeek(
-                        startOfWeek,
-                        endOfWeek
-                );
+        // Get weekly hours scoped to the authenticated user when available
+        BigDecimal weeklyTotal = currentUserId != null
+                ? timeLogRepository.getTotalHoursForWeekByUser(currentUserId, startOfWeek, endOfWeek)
+                : timeLogRepository.getTotalHoursForWeek(startOfWeek, endOfWeek);
 
 
         if (weeklyTotal == null) {

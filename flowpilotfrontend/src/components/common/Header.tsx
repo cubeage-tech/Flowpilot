@@ -25,7 +25,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDemo, onOpenLogin }) => {
         <ul className="hidden md:flex items-center gap-7 list-none">
           <li><a href="#features" className="text-slate-600 text-sm font-semibold hover:text-emerald-500 transition-colors">Features</a></li>
           <li><a href="#solutions" className="text-slate-600 text-sm font-semibold hover:text-emerald-500 transition-colors">Solutions</a></li>
-          <li><a href="#pricing" className="text-slate-600 text-sm font-semibold hover:text-emerald-500 transition-colors">Pricing</a></li>
+          {/* <li><a href="#pricing" className="text-slate-600 text-sm font-semibold hover:text-emerald-500 transition-colors">Pricing</a></li> */}
           <li><a href="#docs" className="text-slate-600 text-sm font-semibold hover:text-emerald-500 transition-colors">Docs</a></li>
           <li><a href="#about" className="text-slate-600 text-sm font-semibold hover:text-emerald-500 transition-colors">About</a></li>
         </ul>

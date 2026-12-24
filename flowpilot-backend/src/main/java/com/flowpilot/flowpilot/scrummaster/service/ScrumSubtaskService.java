@@ -52,7 +52,9 @@ public class ScrumSubtaskService {
         ScrumSubtask subtask = new ScrumSubtask();
         subtask.setTask(task);
         subtask.setTitle(request.title().trim());
-        subtask.setCompleted(false);
+        ScrumTask.Status initialStatus = parseSubtaskStatus(request.status(), ScrumTask.Status.TODO);
+        subtask.setStatus(initialStatus);
+        subtask.setCompleted(initialStatus == ScrumTask.Status.DONE);
 
         if (request.assigneeId() != null) {
             subtask.setAssignee(requireUser(request.assigneeId()));
@@ -76,8 +78,13 @@ public class ScrumSubtaskService {
             subtask.setTitle(request.title().trim());
         }
 
-        if (request.completed() != null) {
+        if (request.status() != null) {
+            ScrumTask.Status nextStatus = parseSubtaskStatus(request.status(), subtask.getStatus());
+            subtask.setStatus(nextStatus);
+            subtask.setCompleted(nextStatus == ScrumTask.Status.DONE);
+        } else if (request.completed() != null) {
             subtask.setCompleted(request.completed());
+            subtask.setStatus(request.completed() ? ScrumTask.Status.DONE : ScrumTask.Status.TODO);
         }
 
         if (Boolean.TRUE.equals(request.unassign())) {
@@ -92,7 +99,9 @@ public class ScrumSubtaskService {
     @Transactional
     public ScrumSubtaskDto.Item toggleSubtask(Long subtaskId) {
         ScrumSubtask subtask = requireSubtask(subtaskId);
-        subtask.setCompleted(!subtask.isCompleted());
+        boolean nextCompleted = !subtask.isCompleted();
+        subtask.setCompleted(nextCompleted);
+        subtask.setStatus(nextCompleted ? ScrumTask.Status.DONE : ScrumTask.Status.TODO);
         return toItem(subtaskRepository.save(subtask));
     }
 
@@ -106,15 +115,30 @@ public class ScrumSubtaskService {
 
     public ScrumSubtaskDto.Item toItem(ScrumSubtask subtask) {
         User assignee = subtask.getAssignee();
+        ScrumTask.Status effectiveStatus = subtask.getStatus() != null
+                ? subtask.getStatus()
+                : (subtask.isCompleted() ? ScrumTask.Status.DONE : ScrumTask.Status.TODO);
         return new ScrumSubtaskDto.Item(
                 subtask.getId(),
                 subtask.getTask().getId(),
                 subtask.getTitle(),
                 subtask.isCompleted(),
+                effectiveStatus.name(),
                 assignee == null ? null : assignee.getId(),
                 assignee == null ? null : assignee.getName(),
                 ScrumTask.initialsOf(assignee == null ? null : assignee.getName())
         );
+    }
+
+    private ScrumTask.Status parseSubtaskStatus(String raw, ScrumTask.Status fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback != null ? fallback : ScrumTask.Status.TODO;
+        }
+        try {
+            return ScrumTask.Status.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new ScrumValidationException("Unknown subtask status: " + raw);
+        }
     }
 
     private ScrumTask requireTask(Long taskId) {

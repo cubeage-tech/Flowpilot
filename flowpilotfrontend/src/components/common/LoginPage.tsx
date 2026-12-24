@@ -296,10 +296,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               const isSelected = selectedRole === role.name;
 
               return (
-                <div
+                <button
+                  type="button"
                   key={role.id}
                   onClick={() => handleRoleSelect(role)}
-                  className={`p-2 lg:p-1.5 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center gap-3 ${
+                  className={`w-full text-left p-2 lg:p-1.5 rounded-2xl border transition-all duration-200 cursor-pointer flex items-center gap-3 ${
                     isSelected
                       ? 'bg-slate-900 border-emerald-500/80 shadow-md shadow-emerald-500/10'
                       : 'bg-[#111726]/60 border-slate-800/80 hover:border-slate-700 hover:bg-[#131b2e]'
@@ -326,7 +327,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       {role.subtitle}
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

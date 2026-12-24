@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Layers, Flame, FileText } from 'lucide-react';
 import { DashboardLayout } from '../common/DashboardLayout';
-import { ViewerDashboardView } from './ViewerDashboardView';
-import { ViewerSprintStatus } from './ViewerSprintStatus';
-import { ViewerReports } from './ViewerReports';
+import { TabLoadingFallback } from '../common/TabLoadingFallback';
+
+const ViewerDashboardView = lazy(() => import('./ViewerDashboardView').then((m) => ({ default: m.ViewerDashboardView })));
+const ViewerSprintStatus = lazy(() => import('./ViewerSprintStatus').then((m) => ({ default: m.ViewerSprintStatus })));
+const ViewerReports = lazy(() => import('./ViewerReports').then((m) => ({ default: m.ViewerReports })));
 
 const navItems = [
   { name: 'Projects', icon: <Layers size={18} /> },
@@ -103,7 +105,9 @@ export const ViewerLayout: React.FC<Props> = ({ onLogout }) => {
       notifications={notifications}
       profileConfig={profileConfig}
     >
-      {renderContent()}
+      <Suspense fallback={<TabLoadingFallback />}>
+        {renderContent()}
+      </Suspense>
     </DashboardLayout>
   );
 };

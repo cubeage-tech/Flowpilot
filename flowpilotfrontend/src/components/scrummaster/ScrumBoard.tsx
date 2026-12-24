@@ -14,9 +14,43 @@ import {
   FiChevronDown,
   FiCheckSquare
 } from 'react-icons/fi';
+import { Check, GripVertical, Inbox, Layers, PanelBottom, RotateCcw, Settings2 } from 'lucide-react';
 import { TYPE, SURFACE, STATUS, COLUMN_TONE, PRIORITY_STYLE, labelChip, FIELD } from './scrumUI';
 import { ScrumTaskDetail } from './ScrumTaskDetail';
 import {
+  CreateIssueModal,
+  InlineColumnCreateCard,
+  ManageWorkTypesDialog,
+  WorkTypeBadge,
+  WorkTypeIcon,
+} from './ScrumWorkTypes';
+import {
+  BoardCalendarView,
+  BoardListView,
+  BoardSecondaryView,
+  BoardSummaryView,
+  BoardTimelineView,
+  BoardViewsBar,
+} from './ScrumBoardViews';
+import {
+  DEFAULT_BOARD_COLUMNS,
+  WORK_TYPE_CARD_ACCENT,
+  loadBoardColumnsConfig,
+  loadCustomCardColumnMap,
+  loadPinnedViews,
+  loadWorkTypes,
+  resolveWorkType,
+  saveBoardColumnsConfig,
+  saveCustomCardColumnMap,
+  savePinnedViews,
+  saveWorkTypes,
+  type BoardColumnConfig,
+  type BoardViewId,
+  type ColumnToneKey,
+  type WorkTypeItem,
+} from './scrumBoardHelpers';
+import {
+  fetchBacklog,
   fetchBoard,
   fetchSprints,
   fetchProjects,
@@ -28,7 +62,6 @@ import {
   cloneTask,
   deleteTask,
   TASK_STATUSES,
-  BOARD_COLUMNS,
   PRIORITIES,
   STATUS_LABEL,
   PRIORITY_LABEL,
@@ -86,6 +119,7 @@ interface TaskDraft {
   description: string;
   priority: Priority;
   status: TaskStatus;
+  workType: string;
   storyPoints: string;
   assigneeId: string;
   dueDate: string;
@@ -98,6 +132,7 @@ const emptyDraft = (): TaskDraft => ({
   description: '',
   priority: 'MEDIUM',
   status: 'TODO',
+  workType: 'TASK',
   storyPoints: '3',
   assigneeId: '',
   dueDate: '',
@@ -110,6 +145,7 @@ const draftFromCard = (card: Card): TaskDraft => ({
   description: card.description ?? '',
   priority: card.priority,
   status: card.status,
+  workType: card.workType ?? 'TASK',
   storyPoints: String(card.storyPoints),
   assigneeId: card.assigneeId === null ? '' : String(card.assigneeId),
   dueDate: card.dueDate ?? '',
@@ -122,6 +158,7 @@ const draftToInput = (draft: TaskDraft): TaskInput => ({
   title: draft.title.trim(),
   description: draft.description.trim() || null,
   priority: draft.priority,
+  workType: draft.workType || 'TASK',
   storyPoints: Number(draft.storyPoints) || 0,
   estimatedHours: draft.estimatedHours.trim() === '' ? null : Number(draft.estimatedHours),
   dueDate: draft.dueDate || null,
@@ -197,13 +234,41 @@ export const ScrumBoard: React.FC = () => {
   const [priority, setPriority] = useState<Priority | ''>('');
   const [label, setLabel] = useState('');
   const [unassigned, setUnassigned] = useState(false);
+  const [workTypeFilter, setWorkTypeFilter] = useState<string>('');
+  const [groupBy, setGroupBy] = useState<'none' | 'assignee' | 'priority' | 'workType'>('none');
+  const [openToolbarMenu, setOpenToolbarMenu] = useState<'filter' | 'group' | null>(null);
+  const toolbarMenuRef = useRef<HTMLDivElement>(null);
+
+  // Views & Work types
+  const [activeView, setActiveView] = useState<BoardViewId>('board');
+  const [pinnedViews, setPinnedViews] = useState<BoardViewId[]>(() => loadPinnedViews());
+  const [workTypes, setWorkTypes] = useState<WorkTypeItem[]>(() => loadWorkTypes());
+  const [manageWorkTypesOpen, setManageWorkTypesOpen] = useState(false);
+  const [inlineCreateStatus, setInlineCreateStatus] = useState<TaskStatus | null>(null);
+  const [createIssueInitial, setCreateIssueInitial] = useState<{
+    workType: string;
+    status: TaskStatus;
+    title: string;
+    dueDate: string;
+    assigneeId: number | null;
+  } | null>(null);
 
   // Forms & Modals
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [settingsColumn, setSettingsColumn] = useState<BoardColumn | null>(null);
+  const [settingsColumn, setSettingsColumn] = useState<(BoardColumn & { id: string; custom?: boolean }) | null>(null);
   const [saving, setSaving] = useState(false);
+
+  /** Custom WIP limits for newly added custom columns */
+  const [customWipLimits, setCustomWipLimits] = useState<Record<string, number | null>>(() => {
+    try {
+      const stored = window.localStorage.getItem('scrum.board.customWipLimits');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
 
   /** Custom status display names set by Scrum Master */
   const [customLabels, setCustomLabels] = useState<Record<string, string>>(() => {
@@ -218,13 +283,52 @@ export const ScrumBoard: React.FC = () => {
   // Drag and drop
   const dragEnabled = useDragEnabled();
   const [dragCardId, setDragCardId] = useState<number | null>(null);
-  const [dropTarget, setDropTarget] = useState<TaskStatus | null>(null);
+  const [dragBacklogCard, setDragBacklogCard] = useState<Card | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [backlogDropActive, setBacklogDropActive] = useState(false);
+
+  // Dynamic Columns (Add, Delete, Reorder via Drag & Drop)
+  const [columnConfigs, setColumnConfigs] = useState<BoardColumnConfig[]>(() =>
+    loadBoardColumnsConfig()
+  );
+  const [cardColumnMap, setCardColumnMap] = useState<Record<number, string>>(() =>
+    loadCustomCardColumnMap()
+  );
+  const [dragColumnId, setDragColumnId] = useState<string | null>(null);
+  const [columnDropTargetId, setColumnDropTargetId] = useState<string | null>(null);
+  const [addingColumn, setAddingColumn] = useState(false);
+  const [newColumnName, setNewColumnName] = useState('');
+  const [newColumnStatus, setNewColumnStatus] = useState<TaskStatus>('IN_PROGRESS');
+  const [newColumnTone, setNewColumnTone] = useState<ColumnToneKey>('plan');
+
+  // Split-screen Backlog drawer under the board
+  const [showBacklogSplit, setShowBacklogSplit] = useState(true);
+  const [backlogItems, setBacklogItems] = useState<Card[]>([]);
+  const [backlogSearch, setBacklogSearch] = useState('');
 
   // Typing must not fire a request per keystroke; the board query is not cheap.
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    if (!openToolbarMenu) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (toolbarMenuRef.current && !toolbarMenuRef.current.contains(event.target as Node)) {
+        setOpenToolbarMenu(null);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenToolbarMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openToolbarMenu]);
 
   const filters = useMemo<BoardFilters>(
     () => ({
@@ -244,7 +348,12 @@ export const ScrumBoard: React.FC = () => {
     setRefreshing(true);
 
     try {
-      setBoard(await fetchBoard(filters));
+      const [boardRes, backlogRes] = await Promise.all([
+        fetchBoard(filters),
+        fetchBacklog().catch(() => [] as Card[])
+      ]);
+      setBoard(boardRes);
+      setBacklogItems(backlogRes);
     } catch (err) {
       setBoard(null);
       setError(err instanceof Error ? err.message : 'Could not load the board');
@@ -314,44 +423,56 @@ export const ScrumBoard: React.FC = () => {
    * work. Such a card still shows "Review" in its own move dropdown, so its
    * real status stays visible even though it sits under Testing.
    */
-  const columns = useMemo<BoardColumn[]>(() => {
+  const columns = useMemo<(BoardColumn & { id: string; tone: ColumnToneKey; custom?: boolean })[]>(() => {
     const byStatus = new Map(board?.columns.map((column) => [column.status, column]) ?? []);
+    const allBoardCards = board?.columns.flatMap((c) => c.cards) ?? [];
+    const activeCustomIds = new Set(columnConfigs.filter((c) => c.custom).map((c) => c.id));
+    const hasReviewColumn = columnConfigs.some((c) => c.status === 'CODE_REVIEW');
 
-    return BOARD_COLUMNS.map((status) => {
-      const baseColumn = byStatus.get(status);
-      const customName = customLabels[status];
-      const label = customName || baseColumn?.label || STATUS_LABEL[status];
+    return columnConfigs.map((cfg) => {
+      const baseColumn = byStatus.get(cfg.status);
+      const customName = customLabels[cfg.id] || customLabels[cfg.status];
+      const label = customName || cfg.label || baseColumn?.label || STATUS_LABEL[cfg.status];
 
-      const column = baseColumn
-        ? { ...baseColumn, label }
-        : {
-            status,
-            label,
-            taskCount: 0,
-            totalPoints: 0,
-            wipLimit: null,
-            wipExceeded: false,
-            cards: []
-          };
+      let rawCards: Card[];
+      if (cfg.custom) {
+        rawCards = allBoardCards.filter((c) => cardColumnMap[c.id] === cfg.id);
+      } else {
+        const baseCards = baseColumn?.cards ?? [];
+        const reviewCards =
+          cfg.status === 'TESTING' && !hasReviewColumn
+            ? (byStatus.get('CODE_REVIEW')?.cards ?? [])
+            : [];
+        const combined = [...reviewCards, ...baseCards];
+        rawCards = combined.filter((c) => {
+          const assignedCustom = cardColumnMap[c.id];
+          return !assignedCustom || !activeCustomIds.has(assignedCustom);
+        });
+      }
 
-      if (status !== 'TESTING') return column;
+      const visibleCards = workTypeFilter
+        ? rawCards.filter((c) => (c.workType ?? 'TASK').toUpperCase() === workTypeFilter.toUpperCase())
+        : rawCards;
 
-      const review = byStatus.get('CODE_REVIEW');
-
-      if (!review || review.cards.length === 0) return column;
-
-      const taskCount = column.taskCount + review.taskCount;
+      const wipLimit = cfg.custom
+        ? (customWipLimits[cfg.id] ?? null)
+        : (baseColumn?.wipLimit ?? null);
+      const taskCount = visibleCards.length;
 
       return {
-        ...column,
+        id: cfg.id,
+        tone: cfg.tone,
+        custom: cfg.custom,
+        status: cfg.status,
+        label,
         taskCount,
-        totalPoints: column.totalPoints + review.totalPoints,
-        // The limit belongs to Testing, so re-test it against the merged count
-        wipExceeded: column.wipLimit !== null && taskCount > column.wipLimit,
-        cards: [...review.cards, ...column.cards]
+        totalPoints: visibleCards.reduce((sum, c) => sum + c.storyPoints, 0),
+        wipLimit,
+        wipExceeded: wipLimit !== null && taskCount > wipLimit,
+        cards: visibleCards,
       };
     });
-  }, [board, customLabels]);
+  }, [board, columnConfigs, cardColumnMap, customLabels, customWipLimits, workTypeFilter]);
 
   /** Every card on the board, for the dependency picker in the detail panel. */
   const allCards = useMemo(
@@ -370,6 +491,7 @@ export const ScrumBoard: React.FC = () => {
     assigneeId !== '' ||
     priority !== '' ||
     label !== '' ||
+    workTypeFilter !== '' ||
     unassigned;
 
   const clearFilters = () => {
@@ -377,8 +499,114 @@ export const ScrumBoard: React.FC = () => {
     setAssigneeId('');
     setPriority('');
     setLabel('');
+    setWorkTypeFilter('');
     setUnassigned(false);
   };
+
+  const handleTogglePinView = (viewId: BoardViewId) => {
+    setPinnedViews((prev) => {
+      const next = prev.includes(viewId)
+        ? prev.filter((id) => id !== viewId || id === 'board')
+        : [...prev, viewId];
+      savePinnedViews(next);
+      return next;
+    });
+  };
+
+  const handleSaveWorkTypes = (next: WorkTypeItem[]) => {
+    setWorkTypes(next);
+    saveWorkTypes(next);
+  };
+
+  const handleInlineCreate = async (payload: {
+    title: string;
+    workType: string;
+    status: TaskStatus;
+    dueDate: string;
+    assigneeId: number | null;
+  }) => {
+    setSaving(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const created = await createTask({
+        title: payload.title,
+        workType: payload.workType,
+        status: payload.status,
+        priority: 'MEDIUM',
+        storyPoints: 0,
+        dueDate: payload.dueDate || null,
+        assigneeId: payload.assigneeId,
+        sprintId: activeSprintId ?? null,
+      });
+      setInlineCreateStatus(null);
+      setNotice(`${created.taskKey} created`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the task');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const swimlanes = useMemo(() => {
+    if (groupBy === 'none') return null;
+
+    if (groupBy === 'priority') {
+      return PRIORITIES.map((p) => ({
+        key: p,
+        label: PRIORITY_LABEL[p],
+        cardsByCol: new Map(
+          columns.map((col) => [col.status, col.cards.filter((c) => c.priority === p)])
+        ),
+      })).filter((lane) =>
+        Array.from(lane.cardsByCol.values()).some((list) => list.length > 0)
+      );
+    }
+
+    if (groupBy === 'workType') {
+      const keys = Array.from(
+        new Set(allCards.map((c) => resolveWorkType(c.workType, workTypes).id))
+      );
+      return keys.map((wtId) => ({
+        key: wtId,
+        label: resolveWorkType(wtId, workTypes).label,
+        cardsByCol: new Map(
+          columns.map((col) => [
+            col.status,
+            col.cards.filter((c) => resolveWorkType(c.workType, workTypes).id === wtId),
+          ])
+        ),
+      }));
+    }
+
+    // groupBy === 'assignee'
+    const lanes: { key: string; label: string; cardsByCol: Map<TaskStatus, Card[]> }[] = [];
+    const memberIds = Array.from(
+      new Set(allCards.map((c) => c.assigneeId).filter((id): id is number => id !== null))
+    );
+    memberIds.forEach((id) => {
+      const sample = allCards.find((c) => c.assigneeId === id);
+      lanes.push({
+        key: `member-${id}`,
+        label: sample?.assigneeName ?? `Member ${id}`,
+        cardsByCol: new Map(
+          columns.map((col) => [col.status, col.cards.filter((c) => c.assigneeId === id)])
+        ),
+      });
+    });
+    if (allCards.some((c) => c.assigneeId === null)) {
+      lanes.push({
+        key: 'unassigned',
+        label: 'Unassigned',
+        cardsByCol: new Map(
+          columns.map((col) => [col.status, col.cards.filter((c) => c.assigneeId === null)])
+        ),
+      });
+    }
+    return lanes;
+  }, [groupBy, columns, allCards, workTypes]);
 
   const runOnCard = async (id: number, action: () => Promise<unknown>, message: string) => {
     setBusyId(id);
@@ -431,6 +659,9 @@ export const ScrumBoard: React.FC = () => {
   const handleClone = (card: Card) =>
     runOnCard(card.id, () => cloneTask(card.id), `${card.taskKey} cloned`);
 
+  const handleQuickUpdateCard = (card: Card, patch: TaskInput, message: string) =>
+    runOnCard(card.id, () => updateTask(card.id, patch), message);
+
   const handleDelete = async (card: Card) => {
     if (!window.confirm(`Delete ${card.taskKey} — ${card.title}? This cannot be undone.`)) {
       return;
@@ -439,7 +670,41 @@ export const ScrumBoard: React.FC = () => {
     await runOnCard(card.id, () => deleteTask(card.id), `${card.taskKey} deleted`);
   };
 
-  const handleSaveColumnSettings = async (columnStatus: TaskStatus, newLabel: string, limit: number | null) => {
+  const handleSaveColumnSettings = async (
+    col: BoardColumn & { id: string; custom?: boolean },
+    newLabel: string,
+    limit: number | null
+  ) => {
+    if (col.custom) {
+      const trimmedName = newLabel.trim() || col.label;
+      const nextCols = columnConfigs.map((c) =>
+        c.id === col.id ? { ...c, label: trimmedName } : c
+      );
+      setColumnConfigs(nextCols);
+      saveBoardColumnsConfig(nextCols);
+
+      const nextWips = { ...customWipLimits };
+      if (limit === null) {
+        delete nextWips[col.id];
+      } else {
+        nextWips[col.id] = limit;
+      }
+      setCustomWipLimits(nextWips);
+      try {
+        window.localStorage.setItem('scrum.board.customWipLimits', JSON.stringify(nextWips));
+      } catch {
+        // storage quota
+      }
+
+      setNotice(
+        limit === null
+          ? `Column settings updated for ${trimmedName}`
+          : `${trimmedName} limited to ${limit} cards`
+      );
+      return;
+    }
+
+    const columnStatus = col.status;
     const updated = { ...customLabels };
     if (newLabel && newLabel !== STATUS_LABEL[columnStatus]) {
       updated[columnStatus] = newLabel;
@@ -476,9 +741,10 @@ export const ScrumBoard: React.FC = () => {
     }
   };
 
-  const handleResetColumnLabel = (columnStatus: TaskStatus) => {
+  const handleResetColumnLabel = (col: BoardColumn & { id: string; custom?: boolean }) => {
+    if (col.custom) return;
     const updated = { ...customLabels };
-    delete updated[columnStatus];
+    delete updated[col.status];
     setCustomLabels(updated);
     try {
       window.localStorage.setItem(COLUMN_NAMES_KEY, JSON.stringify(updated));
@@ -544,8 +810,178 @@ export const ScrumBoard: React.FC = () => {
     }
   };
 
-  const handleDrop = (status: TaskStatus) => {
+  const filteredBacklog = useMemo(() => {
+    const q = backlogSearch.trim().toLowerCase();
+    return backlogItems.filter((item) => {
+      if (projectId !== '' && item.projectId != null && item.projectId !== projectId) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.taskKey.toLowerCase().includes(q) ||
+        (item.description ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [backlogItems, backlogSearch, projectId]);
+
+  const handleMoveBacklogToBoard = async (backlogCard: Card, targetStatus: TaskStatus) => {
+    if (!activeSprintId) {
+      setError('Select or start a sprint before adding backlog items to the board.');
+      return;
+    }
+    if (targetStatus === 'BLOCKED') {
+      const answer = window.prompt(`Why is ${backlogCard.taskKey} blocked?`, backlogCard.blockedReason ?? '');
+      if (answer === null) return;
+      if (!answer.trim()) {
+        setError('A card can only be blocked with a reason.');
+        return;
+      }
+      await runOnCard(
+        backlogCard.id,
+        () =>
+          updateTask(backlogCard.id, {
+            sprintId: activeSprintId,
+            status: targetStatus,
+            blockedReason: answer.trim(),
+          }),
+        `${backlogCard.taskKey} added to ${STATUS_LABEL[targetStatus]}`
+      );
+      return;
+    }
+
+    await runOnCard(
+      backlogCard.id,
+      () =>
+        updateTask(backlogCard.id, {
+          sprintId: activeSprintId,
+          status: targetStatus,
+        }),
+      `${backlogCard.taskKey} added to ${STATUS_LABEL[targetStatus]}`
+    );
+  };
+
+  const handleDropToBacklog = async () => {
+    setBacklogDropActive(false);
+    if (dragCardId === null) return;
+    const card = cardById.get(dragCardId);
+    setDragCardId(null);
+    if (!card || card.id < 0) return;
+
+    await runOnCard(
+      card.id,
+      () => updateTask(card.id, { removeFromSprint: true, status: 'BACKLOG' }),
+      `${card.taskKey} moved back to Backlog`
+    );
+  };
+
+  const handleAddColumn = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = newColumnName.trim();
+    if (!trimmed) return;
+    const id = `CUSTOM_${Date.now()}`;
+    const next: BoardColumnConfig[] = [
+      ...columnConfigs,
+      {
+        id,
+        status: newColumnStatus,
+        label: trimmed,
+        tone: newColumnTone,
+        custom: true,
+      },
+    ];
+    setColumnConfigs(next);
+    saveBoardColumnsConfig(next);
+    setNewColumnName('');
+    setAddingColumn(false);
+    setNotice(`Column "${trimmed}" added`);
+  };
+
+  const handleDeleteColumn = (colId: string, colLabel: string, cardCount: number) => {
+    if (columnConfigs.length <= 1) {
+      setError('At least one column must remain on the board.');
+      return;
+    }
+    if (
+      cardCount > 0 &&
+      !window.confirm(`Remove column "${colLabel}"? Its ${cardCount} card(s) will remain in their underlying status.`)
+    ) {
+      return;
+    }
+    const nextCols = columnConfigs.filter((c) => c.id !== colId);
+    setColumnConfigs(nextCols);
+    saveBoardColumnsConfig(nextCols);
+
+    const nextMap = { ...cardColumnMap };
+    let changed = false;
+    Object.entries(nextMap).forEach(([cardId, mappedColId]) => {
+      if (mappedColId === colId) {
+        delete nextMap[Number(cardId)];
+        changed = true;
+      }
+    });
+    if (changed) {
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+    }
+    setNotice(`Column "${colLabel}" removed`);
+  };
+
+  const handleResetColumns = () => {
+    setColumnConfigs(DEFAULT_BOARD_COLUMNS);
+    saveBoardColumnsConfig(DEFAULT_BOARD_COLUMNS);
+    setCardColumnMap({});
+    saveCustomCardColumnMap({});
+    setNotice('Board columns reset to defaults');
+  };
+
+  const handleReorderColumn = (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const fromIdx = columnConfigs.findIndex((c) => c.id === sourceId);
+    const toIdx = columnConfigs.findIndex((c) => c.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...columnConfigs];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setColumnConfigs(next);
+    saveBoardColumnsConfig(next);
+    setNotice(`Moved "${moved.label}" column`);
+  };
+
+  const handleCardMoveToTarget = async (c: Card, target: string) => {
+    const matchedCol = columnConfigs.find((col) => col.id === target);
+    const nextMap = { ...cardColumnMap };
+    if (matchedCol?.custom) {
+      nextMap[c.id] = matchedCol.id;
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+      if (c.status !== matchedCol.status) {
+        await handleMove(c, matchedCol.status);
+      } else {
+        setNotice(`${c.taskKey} moved to ${matchedCol.label}`);
+      }
+    } else {
+      delete nextMap[c.id];
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+      await handleMove(c, target as TaskStatus);
+    }
+  };
+
+  const handleDrop = (targetStatus: TaskStatus, targetColId?: string, isCustomCol?: boolean) => {
     setDropTarget(null);
+
+    if (dragBacklogCard !== null) {
+      const item = dragBacklogCard;
+      setDragBacklogCard(null);
+      if (targetColId && isCustomCol) {
+        const nextMap = { ...cardColumnMap, [item.id]: targetColId };
+        setCardColumnMap(nextMap);
+        saveCustomCardColumnMap(nextMap);
+      }
+      void handleMoveBacklogToBoard(item, targetStatus);
+      return;
+    }
 
     if (dragCardId === null) {
       return;
@@ -555,7 +991,20 @@ export const ScrumBoard: React.FC = () => {
     setDragCardId(null);
 
     if (card) {
-      void handleMove(card, status);
+      const nextMap = { ...cardColumnMap };
+      if (targetColId && isCustomCol) {
+        nextMap[card.id] = targetColId;
+      } else {
+        delete nextMap[card.id];
+      }
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+
+      if (card.status !== targetStatus) {
+        void handleMove(card, targetStatus);
+      } else if (isCustomCol) {
+        setNotice(`${card.taskKey} moved`);
+      }
     }
   };
 
@@ -686,6 +1135,21 @@ export const ScrumBoard: React.FC = () => {
           <p className={`${TYPE.body} text-rose-600`} role="alert">{error}</p>
           <button
             type="button"
+            onClick={() => setShowBacklogSplit((open) => !open)}
+            aria-expanded={showBacklogSplit}
+            className={`${TYPE.meta} ${FIELD.button} ${
+              showBacklogSplit ? 'border-blue-500 bg-blue-50 text-blue-700' : FIELD.secondary
+            }`}
+          >
+            <PanelBottom size={13} aria-hidden="true" />
+            <span>Backlog</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold tabular-nums">
+              {filteredBacklog.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void load()}
             className={`${TYPE.meta} ${FIELD.button} ${FIELD.secondary} mt-3`}
           >
@@ -770,6 +1234,21 @@ export const ScrumBoard: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setShowBacklogSplit((open) => !open)}
+            aria-expanded={showBacklogSplit}
+            className={`${TYPE.meta} ${FIELD.button} ${
+              showBacklogSplit ? 'border-blue-500 bg-blue-50 text-blue-700' : FIELD.secondary
+            }`}
+          >
+            <PanelBottom size={13} aria-hidden="true" />
+            <span>Backlog</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold tabular-nums">
+              {filteredBacklog.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void load()}
             className={`${TYPE.meta} ${FIELD.button} ${FIELD.secondary}`}
           >
@@ -790,25 +1269,17 @@ export const ScrumBoard: React.FC = () => {
         </div>
       </div>
 
+      {/* Space Views Bar (Summary, List, Board, Timeline, + More Views) */}
+      <BoardViewsBar
+        activeView={activeView}
+        pinnedViews={pinnedViews}
+        onSelectView={setActiveView}
+        onTogglePinView={handleTogglePinView}
+      />
+
       {/* Filters — SRS Module 5 */}
-      <div className={`${SURFACE.card} ${SURFACE.padTight}`}>
+      <div ref={toolbarMenuRef} className={`${SURFACE.card} ${SURFACE.padTight}`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="relative">
-            <label className="sr-only" htmlFor="board-search">Search cards</label>
-            <FiSearch
-              size={14}
-              aria-hidden="true"
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-            />
-            <input
-              id="board-search"
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Title, key or description"
-              className={`${TYPE.body} ${FIELD.input} pl-9`}
-            />
-          </div>
 
           <div>
             <label className="sr-only" htmlFor="board-assignee">Assignee</label>
@@ -867,6 +1338,23 @@ export const ScrumBoard: React.FC = () => {
               ))}
             </select>
           </div>
+
+          <div>
+            <label className="sr-only" htmlFor="board-worktype-filter">Work type</label>
+            <select
+              id="board-worktype-filter"
+              value={workTypeFilter}
+              onChange={(event) => setWorkTypeFilter(event.target.value)}
+              className={`${TYPE.body} ${FIELD.select} w-full py-2`}
+            >
+              <option value="">All work types</option>
+              {workTypes.filter((w) => w.enabled).map((wt) => (
+                <option key={wt.id} value={wt.id}>
+                  {wt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2.5">
@@ -887,6 +1375,101 @@ export const ScrumBoard: React.FC = () => {
             Unassigned only
           </label>
 
+          {/* Group Popover Button */}
+          {activeView === 'board' && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenToolbarMenu((m) => (m === 'group' ? null : 'group'))}
+                aria-expanded={openToolbarMenu === 'group'}
+                className={`${TYPE.meta} ${FIELD.button} ${
+                  groupBy !== 'none' || openToolbarMenu === 'group'
+                    ? 'border-blue-500 bg-blue-50 text-blue-700'
+                    : FIELD.secondary
+                } py-1.5`}
+              >
+                <Layers size={13} aria-hidden="true" />
+                <span>Group{groupBy !== 'none' ? `: ${groupBy === 'workType' ? 'Work type' : groupBy}` : ''}</span>
+              </button>
+
+              {openToolbarMenu === 'group' && (
+                <div className="absolute left-0 top-full mt-1.5 z-40 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                  {(
+                    [
+                      { id: 'none', label: 'None (Columns)' },
+                      { id: 'assignee', label: 'Assignee' },
+                      { id: 'priority', label: 'Priority' },
+                      { id: 'workType', label: 'Work type' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setGroupBy(opt.id);
+                        setOpenToolbarMenu(null);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 text-xs cursor-pointer ${
+                        groupBy === opt.id
+                          ? 'bg-blue-50 text-blue-700 font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('board');
+              setGroupBy('none');
+              setInlineCreateStatus((prev) => (prev ? null : 'TODO'));
+            }}
+            aria-expanded={inlineCreateStatus !== null}
+            className={`${TYPE.meta} ${FIELD.button} ${
+              inlineCreateStatus !== null
+                ? 'border-blue-500 bg-blue-50 text-blue-700'
+                : FIELD.primary
+            } py-1.5`}
+          >
+            <FiPlus size={13} aria-hidden="true" /> Create
+          </button>
+
+          {activeView === 'board' && (
+            <button
+              type="button"
+              onClick={() => {
+                setGroupBy('none');
+                setAddingColumn((open) => !open);
+              }}
+              aria-expanded={addingColumn}
+              className={`${TYPE.meta} ${FIELD.button} ${
+                addingColumn
+                  ? 'border-blue-500 bg-blue-50 text-blue-700'
+                  : FIELD.secondary
+              } py-1.5`}
+            >
+              <FiPlus size={13} aria-hidden="true" /> Add column
+            </button>
+          )}
+
+          {columnConfigs.length !== DEFAULT_BOARD_COLUMNS.length ||
+          columnConfigs.some((c, i) => c.id !== DEFAULT_BOARD_COLUMNS[i]?.id) ? (
+            <button
+              type="button"
+              onClick={handleResetColumns}
+              className={`${TYPE.meta} ${FIELD.button} ${FIELD.secondary} py-1.5`}
+              title="Restore default 5 columns"
+            >
+              <RotateCcw size={12} aria-hidden="true" /> Reset columns
+            </button>
+          ) : null}
+
           {filterActive && (
             <button
               type="button"
@@ -898,6 +1481,58 @@ export const ScrumBoard: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Add Column inline bar (right below toolbar) */}
+      {activeView === 'board' && addingColumn && (
+        <form
+          onSubmit={handleAddColumn}
+          className={`${SURFACE.card} p-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5 border-blue-300 bg-blue-50/30`}
+        >
+          <span className="text-xs font-bold text-slate-800 whitespace-nowrap shrink-0">New column:</span>
+          <input
+            type="text"
+            required
+            autoFocus
+            value={newColumnName}
+            onChange={(e) => setNewColumnName(e.target.value)}
+            placeholder="Column name (e.g. Code Review, UAT)"
+            className={`${TYPE.meta} ${FIELD.input} !w-auto flex-1 min-w-[200px]`}
+          />
+          <select
+            aria-label="Backing status"
+            value={newColumnStatus}
+            onChange={(e) => setNewColumnStatus(e.target.value as TaskStatus)}
+            className={`${TYPE.meta} ${FIELD.select} py-1.5 shrink-0`}
+          >
+            {TASK_STATUSES.map((s) => (
+              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Column color"
+            value={newColumnTone}
+            onChange={(e) => setNewColumnTone(e.target.value as ColumnToneKey)}
+            className={`${TYPE.meta} ${FIELD.select} py-1.5 shrink-0`}
+          >
+            <option value="idle">Slate</option>
+            <option value="active">Amber</option>
+            <option value="plan">Violet</option>
+            <option value="test">Teal</option>
+            <option value="done">Emerald</option>
+            <option value="blocked">Rose</option>
+          </select>
+          <button type="submit" className={`${TYPE.meta} ${FIELD.button} ${FIELD.primary} py-1.5 shrink-0`}>
+            Add
+          </button>
+          <button
+            type="button"
+            onClick={() => setAddingColumn(false)}
+            className={`${TYPE.meta} ${FIELD.button} ${FIELD.secondary} py-1.5 shrink-0`}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
 
       {error && board && (
         <p
@@ -919,6 +1554,7 @@ export const ScrumBoard: React.FC = () => {
             idPrefix="create"
             initial={emptyDraft()}
             members={board.members}
+            workTypes={workTypes}
             showStatus
             saving={saving}
             submitLabel="Create task"
@@ -928,129 +1564,589 @@ export const ScrumBoard: React.FC = () => {
         </section>
       )}
 
-      {/* 5-Column Grid: full width layout without horizontal scrolling */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 w-full items-start">
-        {columns.map((column) => {
-          const tone = STATUS[COLUMN_TONE[column.status]];
-          const dropping = dropTarget === column.status;
+      {activeView === 'summary' && (
+        <BoardSummaryView board={board} columns={columns} cards={allCards} workTypes={workTypes} />
+      )}
 
-          return (
-            <section
-              key={column.status}
-              aria-labelledby={`column-${column.status}`}
-              className="w-full min-w-0 flex flex-col rounded-2xl bg-slate-50/80 border border-slate-200/80 p-2.5 shadow-xs transition-all"
-            >
-              <div
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border transition-colors shadow-2xs
-                  ${column.wipExceeded
-                    ? `${STATUS.blocked.soft} ${STATUS.blocked.ring}`
-                    : `${tone.soft} ${tone.ring}`}`}
+      {activeView === 'list' && (
+        <BoardListView
+          cards={allCards}
+          workTypes={workTypes}
+          onDetailOpen={(id) => setDetailId(id)}
+          onMove={handleMove}
+        />
+      )}
+
+      {activeView === 'calendar' && (
+        <BoardCalendarView
+          cards={allCards}
+          workTypes={workTypes}
+          onDetailOpen={(id) => setDetailId(id)}
+        />
+      )}
+
+      {activeView === 'timeline' && (
+        <BoardTimelineView
+          cards={allCards}
+          workTypes={workTypes}
+          onDetailOpen={(id) => setDetailId(id)}
+        />
+      )}
+
+      {activeView !== 'board' &&
+        activeView !== 'summary' &&
+        activeView !== 'list' &&
+        activeView !== 'calendar' &&
+        activeView !== 'timeline' && (
+          <BoardSecondaryView
+            viewId={activeView}
+            board={board}
+            columns={columns}
+            cards={allCards}
+            workTypes={workTypes}
+            onDetailOpen={(id) => setDetailId(id)}
+            onBackToBoard={() => setActiveView('board')}
+          />
+        )}
+
+      {/* Swimlane-grouped Board View */}
+      {activeView === 'board' && swimlanes !== null && (
+        <div className="space-y-4">
+          {swimlanes.length === 0 ? (
+            <div className={`${SURFACE.card} p-8 text-center text-sm text-slate-500`}>
+              No work items to group.
+            </div>
+          ) : (
+            swimlanes.map((lane) => (
+              <div key={lane.key} className="space-y-2">
+                <div className="flex items-center gap-2 px-1">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">{lane.label}</h3>
+                  <span className="text-xs text-slate-400">
+                    {Array.from(lane.cardsByCol.values()).reduce((sum, list) => sum + list.length, 0)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 w-full items-start">
+                  {columns.map((column) => {
+                    const laneCards = lane.cardsByCol.get(column.status) ?? [];
+                    const tone = STATUS[COLUMN_TONE[column.status]];
+                    return (
+                      <section
+                        key={`${lane.key}-${column.status}`}
+                        className="w-full min-w-0 flex flex-col rounded-2xl bg-slate-50/80 border border-slate-200/80 p-2.5"
+                      >
+                        <div className={`flex items-center justify-between px-2 py-1.5 rounded-lg border ${tone.soft} ${tone.ring} mb-2`}>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">{column.label}</span>
+                          <span className="text-[11px] font-semibold text-slate-600">{laneCards.length}</span>
+                        </div>
+                        <ul className="space-y-2 min-h-[60px]">
+                          {laneCards.map((card) => (
+                            <BoardCard
+                              key={card.id}
+                              card={card}
+                              workTypes={workTypes}
+                              members={board.members}
+                              siblings={allCards}
+                              boardColumns={columnConfigs}
+                              currentColumnId={cardColumnMap[card.id] || card.status}
+                              busy={busyId === card.id}
+                              editing={editingId === card.id}
+                              dragEnabled={dragEnabled}
+                              dragging={dragCardId === card.id}
+                              onDragStart={(event) => {
+                                event.dataTransfer.setData('text/plain', String(card.id));
+                                event.dataTransfer.effectAllowed = 'move';
+                                setDragCardId(card.id);
+                              }}
+                              onDragEnd={() => {
+                                setDragCardId(null);
+                                setDropTarget(null);
+                              }}
+                              onMove={handleCardMoveToTarget}
+                              onClone={handleClone}
+                              onDelete={handleDelete}
+                              onEditOpen={() => {
+                                setEditingId(card.id);
+                                setCreating(false);
+                              }}
+                              onDetailOpen={() => setDetailId(card.id)}
+                              onQuickUpdate={handleQuickUpdateCard}
+                              onOpenManageWorkTypes={() => setManageWorkTypesOpen(true)}
+                              onRefresh={() => void load()}
+                            />
+                          ))}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Dynamic Columns Grid/Row: supports Add, Delete, and Direct Column Drag-and-Drop */}
+      {activeView === 'board' && swimlanes === null && (
+        <div
+          className={
+            columns.length <= 5
+              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 w-full items-stretch'
+              : 'flex gap-3.5 w-full overflow-x-auto pb-2 items-stretch'
+          }
+        >
+          {columns.map((column) => {
+            const tone = STATUS[column.tone ?? COLUMN_TONE[column.status]];
+            const dropping = dropTarget === column.id;
+            const colDropping = columnDropTargetId === column.id && dragColumnId !== column.id;
+
+            return (
+              <section
+                key={column.id}
+                aria-labelledby={`column-${column.id}`}
+                onDragOver={(event) => {
+                  if (dragColumnId && dragColumnId !== column.id) {
+                    event.preventDefault();
+                    setColumnDropTargetId(column.id);
+                  }
+                }}
+                onDragLeave={() => {
+                  setColumnDropTargetId((curr) => (curr === column.id ? null : curr));
+                }}
+                onDrop={(event) => {
+                  if (dragColumnId) {
+                    event.preventDefault();
+                    const src = dragColumnId;
+                    setDragColumnId(null);
+                    setColumnDropTargetId(null);
+                    handleReorderColumn(src, column.id);
+                  }
+                }}
+                className={`${columns.length > 5 ? 'w-[250px] shrink-0' : 'w-full min-w-0'} flex flex-col rounded-2xl bg-slate-50/80 border p-2.5 shadow-xs transition-all ${
+                  colDropping
+                    ? 'border-blue-500 ring-2 ring-blue-500/40 bg-blue-50/30'
+                    : 'border-slate-200/80'
+                } ${dragColumnId === column.id ? 'opacity-60' : ''}`}
               >
-                <span className={`w-2 h-2 rounded-full shrink-0 ${tone.rail}`} aria-hidden="true" />
-                <h3
-                  id={`column-${column.status}`}
-                  className={`text-[11px] font-bold uppercase tracking-wider whitespace-nowrap
+                <div
+                  draggable={dragEnabled}
+                  onDragStart={(event) => {
+                    if (!dragEnabled) return;
+                    event.dataTransfer.setData('text/plain', `col:${column.id}`);
+                    event.dataTransfer.effectAllowed = 'move';
+                    setDragColumnId(column.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragColumnId(null);
+                    setColumnDropTargetId(null);
+                  }}
+                  className={`flex items-center gap-1 px-2 py-2 rounded-xl border transition-colors shadow-2xs
+                  ${dragEnabled ? 'cursor-grab active:cursor-grabbing' : ''}
+                  ${column.wipExceeded
+                      ? `${STATUS.blocked.soft} ${STATUS.blocked.ring}`
+                      : `${tone.soft} ${tone.ring}`}`}
+                >
+                  {dragEnabled && (
+                    <GripVertical
+                      size={12}
+                      className="text-slate-400 shrink-0 -ml-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${tone.rail}`} aria-hidden="true" />
+                  <h3
+                    id={`column-${column.id}`}
+                    className={`text-[11px] font-bold uppercase tracking-wider truncate
                     ${column.wipExceeded ? STATUS.blocked.text : 'text-slate-700'}`}
-                >
-                  {column.label}
-                </h3>
-                <span
-                  className={`text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md ml-auto shrink-0 border
+                  >
+                    {column.label}
+                  </h3>
+                  <span
+                    className={`text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md ml-auto shrink-0 border
                     ${column.wipExceeded ? `${STATUS.blocked.text} bg-rose-50 border-rose-200` : 'text-slate-600 bg-white/90 border-slate-200/70'}`}
-                >
-                  {column.wipLimit === null
-                    ? column.taskCount
-                    : `${column.taskCount} / ${column.wipLimit}`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSettingsColumn(column)}
-                  disabled={wipBusy === column.status}
-                  aria-label={`Configure status name and WIP limit for ${column.label}`}
-                  title="Status name & WIP limit settings"
-                  className="shrink-0 p-1 rounded-md cursor-pointer text-slate-400 hover:text-slate-700 hover:bg-black/5
+                  >
+                    {column.wipLimit === null
+                      ? column.taskCount
+                      : `${column.taskCount} / ${column.wipLimit}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsColumn(column)}
+                    disabled={!column.custom && wipBusy === column.status}
+                    aria-label={`Configure status name and WIP limit for ${column.label}`}
+                    title="Status name & WIP limit settings"
+                    className="shrink-0 p-1 rounded-md cursor-pointer text-slate-400 hover:text-slate-700 hover:bg-black/5
                     focus-visible:outline-2 focus-visible:outline-offset-2
                     focus-visible:outline-emerald-500 disabled:cursor-wait transition-colors"
-                >
-                  <FiSliders size={12} aria-hidden="true" />
-                </button>
-              </div>
+                  >
+                    <FiSliders size={11} aria-hidden="true" />
+                  </button>
+                  {columnConfigs.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteColumn(column.id, column.label, column.cards.length)}
+                      aria-label={`Delete ${column.label} column`}
+                      title={`Delete ${column.label} column`}
+                      className="shrink-0 p-1 rounded-md cursor-pointer text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
+                    >
+                      <FiTrash2 size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
 
-              <div className="flex items-center justify-between px-1.5 mt-1.5 mb-1 text-[11px] text-slate-400 tabular-nums">
-                <span>{column.totalPoints} points</span>
-                {column.wipExceeded && (
-                  <span className={`${STATUS.blocked.text} font-semibold`}> · over WIP limit</span>
-                )}
-              </div>
+                <div className="flex items-center justify-between px-1.5 mt-1.5 mb-1 text-[11px] text-slate-400 tabular-nums">
+                  <span>{column.totalPoints} points</span>
+                  <div className="flex items-center gap-2">
+                    {column.wipExceeded && (
+                      <span className={`${STATUS.blocked.text} font-semibold`}>over WIP limit</span>
+                    )}
+                    {column.status !== 'BLOCKED' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setInlineCreateStatus((prev) =>
+                            prev === column.status ? null : column.status
+                          )
+                        }
+                        aria-label={`Quick add work item in ${column.label}`}
+                        title={`Add work item in ${column.label}`}
+                        className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer transition-colors"
+                      >
+                        <FiPlus size={11} aria-hidden="true" /> Add
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-              <div
-                onDragOver={(event) => {
-                  if (!dragEnabled || dragCardId === null) return;
-                  event.preventDefault();
-                  setDropTarget(column.status);
-                }}
-                onDragLeave={() => setDropTarget((current) => (current === column.status ? null : current))}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  handleDrop(column.status);
-                }}
-                className={`mt-1 flex-1 flex flex-col space-y-2 rounded-xl min-h-[360px] p-1 transition-colors
+                <div
+                  onDragOver={(event) => {
+                    if (!dragEnabled || (dragCardId === null && dragBacklogCard === null)) return;
+                    event.preventDefault();
+                    setDropTarget(column.id);
+                  }}
+                  onDragLeave={() => setDropTarget((current) => (current === column.id ? null : current))}
+                  onDrop={(event) => {
+                    if (dragColumnId) return;
+                    event.preventDefault();
+                    handleDrop(column.status, column.id, column.custom);
+                  }}
+                  className={`mt-1 flex-1 flex flex-col space-y-2 rounded-xl min-h-[240px] p-1 transition-colors
                   ${dropping ? 'bg-emerald-500/10 ring-2 ring-emerald-500/40' : ''}`}
-              >
-                {column.cards.length === 0 ? (
-                  filterActive ? (
-                    <div className="flex-1 flex items-center justify-center p-4 rounded-xl border border-dashed border-slate-200/60 text-center min-h-[140px]">
-                      <p className="text-xs font-medium text-slate-400">No matching cards</p>
-                    </div>
+                >
+                  {column.status !== 'BLOCKED' && inlineCreateStatus === column.status && (
+                    <InlineColumnCreateCard
+                      status={column.status}
+                      columnLabel={column.label}
+                      members={board.members}
+                      workTypes={workTypes}
+                      saving={saving}
+                      onSubmit={handleInlineCreate}
+                      onCancel={() => setInlineCreateStatus(null)}
+                      onOpenManageWorkTypes={() => setManageWorkTypesOpen(true)}
+                      onOpenFullCreate={(initial) => {
+                        setInlineCreateStatus(null);
+                        setCreateIssueInitial(initial);
+                      }}
+                    />
+                  )}
+
+                  {column.cards.length === 0 ? (
+                    filterActive ? (
+                      <div className="flex-1 flex items-center justify-center p-4 rounded-xl border border-dashed border-slate-200/60 text-center min-h-[120px]">
+                        <p className="text-xs font-medium text-slate-400">No matching cards</p>
+                      </div>
+                    ) : inlineCreateStatus !== column.status ? (
+                      <div className="flex-1 flex flex-col items-center justify-center p-4 rounded-xl border border-dashed border-slate-200/60 text-center min-h-[140px]">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 grid place-items-center mb-2">
+                          <Inbox size={16} aria-hidden="true" />
+                        </div>
+                        <p className="text-xs font-semibold text-slate-700">No work items</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                          Create a work item to get started. Work will appear here.
+                        </p>
+                      </div>
+                    ) : null
                   ) : (
-                    <div className="flex-1 rounded-xl border border-dashed border-slate-200/50 min-h-[140px]" />
-                  )
-                ) : (
-                  <ul className="space-y-2">
-                    {column.cards.map((card) => (
-                      <BoardCard
-                        key={card.id}
-                        card={card}
-                        members={board.members}
-                        siblings={allCards}
-                        busy={busyId === card.id}
-                        editing={editingId === card.id}
-                        dragEnabled={dragEnabled}
-                        dragging={dragCardId === card.id}
-                        onDragStart={(event) => {
-                          // text/plain keeps Firefox happy; the id in state is what we read back
-                          event.dataTransfer.setData('text/plain', String(card.id));
-                          event.dataTransfer.effectAllowed = 'move';
-                          setDragCardId(card.id);
-                        }}
-                        onDragEnd={() => {
-                          setDragCardId(null);
-                          setDropTarget(null);
-                        }}
-                        onMove={handleMove}
-                        onClone={handleClone}
-                        onDelete={handleDelete}
-                        onEditOpen={() => {
-                          setEditingId(card.id);
-                          setCreating(false);
-                        }}
-                        onDetailOpen={() => setDetailId(card.id)}
-                        onRefresh={() => void load()}
-                      />
-                    ))}
-                  </ul>
-                )}
+                    <ul className="space-y-2">
+                      {column.cards.map((card) => (
+                        <BoardCard
+                          key={card.id}
+                          card={card}
+                          workTypes={workTypes}
+                          members={board.members}
+                          siblings={allCards}
+                          boardColumns={columnConfigs}
+                          currentColumnId={cardColumnMap[card.id] || card.status}
+                          busy={busyId === card.id}
+                          editing={editingId === card.id}
+                          dragEnabled={dragEnabled}
+                          dragging={dragCardId === card.id}
+                          onDragStart={(event) => {
+                            // text/plain keeps Firefox happy; the id in state is what we read back
+                            event.dataTransfer.setData('text/plain', String(card.id));
+                            event.dataTransfer.effectAllowed = 'move';
+                            setDragCardId(card.id);
+                          }}
+                          onDragEnd={() => {
+                            setDragCardId(null);
+                            setDropTarget(null);
+                          }}
+                          onMove={handleCardMoveToTarget}
+                          onClone={handleClone}
+                          onDelete={handleDelete}
+                          onEditOpen={() => {
+                            setEditingId(card.id);
+                            setCreating(false);
+                          }}
+                          onDetailOpen={() => setDetailId(card.id)}
+                          onQuickUpdate={handleQuickUpdateCard}
+                          onOpenManageWorkTypes={() => setManageWorkTypesOpen(true)}
+                          onRefresh={() => void load()}
+                        />
+                      ))}
+                    </ul>
+                  )}
+
+                  {/* Bottom "+" button */}
+                  {column.status !== 'BLOCKED' && inlineCreateStatus !== column.status && (
+                    <button
+                      type="button"
+                      onClick={() => setInlineCreateStatus(column.status)}
+                      aria-label={`Create work item in ${column.label}`}
+                      className="w-full py-1.5 rounded-xl border border-dashed border-slate-300/80 text-slate-400 hover:text-slate-700 hover:border-slate-400 hover:bg-white/80 flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <FiPlus size={15} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Manage work types modal */}
+      {manageWorkTypesOpen && (
+        <ManageWorkTypesDialog
+          workTypes={workTypes}
+          onSave={handleSaveWorkTypes}
+          onClose={() => setManageWorkTypesOpen(false)}
+        />
+      )}
+
+      {/* Jira-style Create Issue modal (opens when selecting Bug or full create) */}
+      {createIssueInitial && (
+        <CreateIssueModal
+          projects={projects}
+          defaultProjectId={projectId}
+          members={board.members}
+          workTypes={workTypes}
+          initialWorkType={createIssueInitial.workType}
+          initialStatus={createIssueInitial.status}
+          initialTitle={createIssueInitial.title}
+          initialDueDate={createIssueInitial.dueDate}
+          initialAssigneeId={createIssueInitial.assigneeId}
+          saving={saving}
+          onClose={() => setCreateIssueInitial(null)}
+          onCreate={async (payload) => {
+            setSaving(true);
+            setError('');
+            setNotice('');
+            try {
+              const created = await createTask({
+                title: payload.title,
+                description: payload.description || null,
+                workType: payload.workType,
+                status: payload.status,
+                priority: payload.priority,
+                storyPoints: payload.storyPoints,
+                assigneeId: payload.assigneeId,
+                dueDate: payload.dueDate || null,
+                labels: payload.labels,
+                userStoryId: payload.userStoryId || null,
+                sprintId: activeSprintId ?? null,
+                projectId: payload.projectId === '' ? null : payload.projectId,
+              });
+              setNotice(`${created.taskKey} created`);
+              if (!payload.createAnother) {
+                setCreateIssueInitial(null);
+              }
+              await load();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Could not create the issue');
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+      )}
+
+      {/* Split-screen Product Backlog panel under the board */}
+      {activeView === 'board' && showBacklogSplit && (
+        <section
+          aria-label="Product Backlog Split Panel"
+          onDragOver={(event) => {
+            if (!dragEnabled || dragCardId === null) return;
+            const dragged = cardById.get(dragCardId);
+            if (!dragged || dragged.id < 0) return;
+            event.preventDefault();
+            setBacklogDropActive(true);
+          }}
+          onDragLeave={() => setBacklogDropActive(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            void handleDropToBacklog();
+          }}
+          className={`sticky bottom-3 z-20 ${SURFACE.card} p-3.5 sm:p-4 shadow-lg border-slate-300/80 transition-all ${
+            backlogDropActive ? 'ring-2 ring-blue-500/40 bg-blue-50/40' : 'bg-white/95 backdrop-blur-sm'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+            <div className="flex items-center gap-2">
+              <h3 className={`${TYPE.title} text-slate-900`}>Backlog</h3>
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold tabular-nums">
+                {filteredBacklog.length} items
+              </span>
+              <span className={`${TYPE.meta} text-slate-400 hidden sm:inline`}>
+                · Drag any backlog task onto a board column to add it to {board.sprintName}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative w-48 sm:w-60">
+                <label className="sr-only" htmlFor="backlog-split-search">Search backlog</label>
+                <FiSearch
+                  size={13}
+                  aria-hidden="true"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  id="backlog-split-search"
+                  type="search"
+                  value={backlogSearch}
+                  onChange={(e) => setBacklogSearch(e.target.value)}
+                  placeholder="Search backlog…"
+                  className={`${TYPE.meta} ${FIELD.input} pl-8 py-1.5`}
+                />
               </div>
-            </section>
-          );
-        })}
-      </div>
+
+              <button
+                type="button"
+                onClick={() => setShowBacklogSplit(false)}
+                aria-label="Hide backlog split panel"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <FiX size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {filteredBacklog.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center">
+              <p className={`${TYPE.meta} text-slate-500`}>
+                {backlogItems.length === 0
+                  ? 'No backlog items found. Create tasks in Backlogs or drop a board card here.'
+                  : 'No backlog items match your search.'}
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-48 overflow-y-auto pr-1 space-y-1.5">
+              {filteredBacklog.map((item) => {
+                const priorityStyle = PRIORITY_STYLE[item.priority];
+                const isBusy = busyId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    draggable={dragEnabled && !isBusy}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData('text/plain', `backlog:${item.id}`);
+                      event.dataTransfer.effectAllowed = 'move';
+                      setDragBacklogCard(item);
+                      setDragCardId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragBacklogCard(null);
+                      setDropTarget(null);
+                    }}
+                    className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2 hover:border-blue-300 hover:shadow-2xs transition-all ${
+                      dragEnabled && !isBusy ? 'cursor-grab active:cursor-grabbing' : ''
+                    } ${isBusy ? 'opacity-50' : ''}`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <WorkTypeBadge workType={item.workType} workTypes={workTypes} />
+                      <span
+                        title={`Priority: ${PRIORITY_LABEL[item.priority]}`}
+                        className={`${TYPE.meta} font-bold shrink-0 ${priorityStyle.text}`}
+                      >
+                        {priorityStyle.mark}
+                      </span>
+                      <span className={`${TYPE.code} text-slate-400 shrink-0`}>{item.taskKey}</span>
+                      <span className="text-sm font-medium text-slate-800 truncate">{item.title}</span>
+                      {item.labels.slice(0, 2).map((chip) => (
+                        <span key={chip} className={`hidden md:inline-block text-[10px] ${labelChip(chip)}`}>
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 ml-auto">
+                      <span className={`${TYPE.meta} text-slate-500 tabular-nums`}>
+                        {item.storyPoints}p
+                      </span>
+
+                      <span
+                        title={item.assigneeName ?? 'Unassigned'}
+                        className={`w-6 h-6 rounded-full grid place-items-center ${TYPE.code} font-semibold ${
+                          item.assigneeId === null
+                            ? 'bg-slate-50 text-slate-400 border border-dashed border-slate-300'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {item.assigneeId === null ? '?' : item.assigneeInitials}
+                      </span>
+
+                      <label className="sr-only" htmlFor={`backlog-move-${item.id}`}>
+                        Add {item.taskKey} to board column
+                      </label>
+                      <select
+                        id={`backlog-move-${item.id}`}
+                        value=""
+                        disabled={isBusy}
+                        onChange={(e) => {
+                          const targetId = e.target.value;
+                          if (!targetId) return;
+                          const targetCol = columns.find((col) => col.id === targetId);
+                          if (!targetCol) return;
+                          if (targetCol.custom) {
+                            const nextMap = { ...cardColumnMap, [item.id]: targetCol.id };
+                            setCardColumnMap(nextMap);
+                            saveCustomCardColumnMap(nextMap);
+                          }
+                          void handleMoveBacklogToBoard(item, targetCol.status);
+                        }}
+                        className={`${TYPE.meta} rounded-lg border border-slate-200 bg-slate-50 hover:bg-white px-2 py-1 text-slate-700 cursor-pointer`}
+                      >
+                        <option value="">+ Add to board…</option>
+                        {columns.map((col) => (
+                          <option key={col.id} value={col.id}>
+                            {col.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Editing lives in a modal */}
       {editingCard !== null && (
         <TaskEditDialog
           card={editingCard}
           members={board.members}
+          workTypes={workTypes}
           saving={saving}
           onCancel={() => setEditingId(null)}
           onSubmit={(draft) => handleEdit(editingCard, draft)}
@@ -1072,11 +2168,15 @@ export const ScrumBoard: React.FC = () => {
       {settingsColumn !== null && (
         <ColumnSettingsDialog
           column={settingsColumn}
-          currentLabel={customLabels[settingsColumn.status] || STATUS_LABEL[settingsColumn.status]}
-          wipBusy={wipBusy === settingsColumn.status}
+          currentLabel={
+            settingsColumn.custom
+              ? settingsColumn.label
+              : (customLabels[settingsColumn.status] || STATUS_LABEL[settingsColumn.status])
+          }
+          wipBusy={!settingsColumn.custom && wipBusy === settingsColumn.status}
           onCancel={() => setSettingsColumn(null)}
-          onResetLabel={() => handleResetColumnLabel(settingsColumn.status)}
-          onSave={(newLabel, limit) => handleSaveColumnSettings(settingsColumn.status, newLabel, limit)}
+          onResetLabel={() => handleResetColumnLabel(settingsColumn)}
+          onSave={(newLabel, limit) => handleSaveColumnSettings(settingsColumn, newLabel, limit)}
         />
       )}
     </div>
@@ -1095,10 +2195,11 @@ export const ScrumBoard: React.FC = () => {
 const TaskEditDialog: React.FC<{
   card: Card;
   members: Member[];
+  workTypes: WorkTypeItem[];
   saving: boolean;
   onCancel: () => void;
   onSubmit: (draft: TaskDraft) => Promise<void>;
-}> = ({ card, members, saving, onCancel, onSubmit }) => {
+}> = ({ card, members, workTypes, saving, onCancel, onSubmit }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = `edit-dialog-${card.id}-title`;
 
@@ -1159,6 +2260,7 @@ const TaskEditDialog: React.FC<{
           idPrefix={`edit-${card.id}`}
           initial={draftFromCard(card)}
           members={members}
+          workTypes={workTypes}
           showStatus
           saving={saving}
           submitLabel="Save"
@@ -1235,12 +2337,68 @@ const TaskDetailDialog: React.FC<{
       </div>
 
       <div className="p-4 sm:p-5 overflow-y-auto max-h-[calc(88vh-4.5rem)]">
-        <ScrumTaskDetail
-          card={card}
-          members={members}
-          siblings={siblings}
-          onSubtaskChange={onRefresh}
-        />
+        {card.id <= -1_000_000_000 ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Item type</p>
+                <p className="font-medium text-slate-800 mt-1">Sub-task</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Assigned to</p>
+                <p className="font-medium text-slate-800 mt-1">{card.assigneeName ?? 'Unassigned'}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Priority</p>
+                <p className="font-medium text-slate-800 mt-1">{PRIORITY_LABEL[card.priority]}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Status</p>
+                <p className="font-medium text-slate-800 mt-1">{STATUS_LABEL[card.status]}</p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 p-3.5">
+              <p className={`${TYPE.eyebrow} text-slate-400 mb-1.5`}>Parent task</p>
+              <p className="text-sm text-slate-700 leading-relaxed">
+                {card.description || 'Sub-task on the active sprint board.'}
+              </p>
+            </div>
+          </div>
+        ) : card.id < 0 ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Reported by (QA)</p>
+                <p className="font-medium text-slate-800 mt-1">{card.reporterName ?? 'QA Engineer'}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Assigned to</p>
+                <p className="font-medium text-slate-800 mt-1">{card.assigneeName ?? 'Unassigned'}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Priority</p>
+                <p className="font-medium text-slate-800 mt-1">{PRIORITY_LABEL[card.priority]}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200/80 p-3 bg-slate-50/60">
+                <p className={`${TYPE.eyebrow} text-slate-400`}>Status</p>
+                <p className="font-medium text-slate-800 mt-1">{STATUS_LABEL[card.status]}</p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 p-3.5">
+              <p className={`${TYPE.eyebrow} text-slate-400 mb-1.5`}>Steps to reproduce / Details</p>
+              <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
+                {card.description || 'No additional reproduction steps provided.'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <ScrumTaskDetail
+            card={card}
+            members={members}
+            siblings={siblings}
+            onSubtaskChange={onRefresh}
+          />
+        )}
       </div>
     </dialog>
   );
@@ -1248,9 +2406,12 @@ const TaskDetailDialog: React.FC<{
 
 const BoardCard: React.FC<{
   card: Card;
+  workTypes: WorkTypeItem[];
   members: Member[];
   /** The rest of the board, offered as dependency targets in the detail panel. */
   siblings: Card[];
+  boardColumns?: BoardColumnConfig[];
+  currentColumnId?: string;
   busy: boolean;
   /** Dimmed and undraggable while the edit dialog holds this card. */
   editing: boolean;
@@ -1258,16 +2419,21 @@ const BoardCard: React.FC<{
   dragging: boolean;
   onDragStart: (event: React.DragEvent<HTMLLIElement>) => void;
   onDragEnd: () => void;
-  onMove: (card: Card, status: TaskStatus) => Promise<void>;
+  onMove: (card: Card, target: string) => Promise<void>;
   onClone: (card: Card) => Promise<void>;
   onDelete: (card: Card) => Promise<void>;
   onEditOpen: () => void;
   onDetailOpen: () => void;
+  onQuickUpdate: (card: Card, patch: TaskInput, message: string) => Promise<void>;
+  onOpenManageWorkTypes: () => void;
   onRefresh?: () => void;
 }> = ({
   card,
-  members: _members,
+  workTypes,
+  members,
   siblings: _siblings,
+  boardColumns,
+  currentColumnId,
   busy,
   editing,
   dragEnabled,
@@ -1279,117 +2445,310 @@ const BoardCard: React.FC<{
   onDelete,
   onEditOpen,
   onDetailOpen,
+  onQuickUpdate,
+  onOpenManageWorkTypes,
   onRefresh: _onRefresh,
 }) => {
-  const attention = needsAttention(card);
-  const priorityStyle = PRIORITY_STYLE[card.priority];
+    const attention = needsAttention(card);
+    const priorityStyle = PRIORITY_STYLE[card.priority];
+    const [openMenu, setOpenMenu] = useState<'type' | 'date' | 'assignee' | null>(null);
+    const cardRef = useRef<HTMLLIElement>(null);
 
-  return (
-    <li
-      draggable={dragEnabled && !editing && !busy}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      className={`group relative overflow-hidden ${SURFACE.card} p-3
+    useEffect(() => {
+      if (!openMenu) return;
+      const handleOutside = (event: MouseEvent) => {
+        if (cardRef.current && !cardRef.current.contains(event.target as Node)) {
+          setOpenMenu(null);
+        }
+      };
+      const handleEsc = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setOpenMenu(null);
+      };
+      document.addEventListener('mousedown', handleOutside);
+      document.addEventListener('keydown', handleEsc);
+      return () => {
+        document.removeEventListener('mousedown', handleOutside);
+        document.removeEventListener('keydown', handleEsc);
+      };
+    }, [openMenu]);
+
+    const enabledTypes = workTypes.filter((w) => w.enabled);
+    const currentWorkType = resolveWorkType(card.workType, workTypes);
+    const typeAccent = WORK_TYPE_CARD_ACCENT[currentWorkType.color] ?? WORK_TYPE_CARD_ACCENT.blue;
+    const canInlineEdit = card.id > 0;
+
+    return (
+      <li
+        ref={cardRef}
+        draggable={dragEnabled && !editing && !busy && openMenu === null}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        className={`group relative overflow-visible ${SURFACE.card} p-3 h-[154px] flex flex-col justify-between
         transition-shadow hover:shadow-sm
-        ${attention ? 'border-rose-500/25' : ''}
+        ${openMenu !== null ? 'z-30 ring-2 ring-blue-500/30' : ''}
+        ${attention ? 'border-rose-500/35' : typeAccent.border}
         ${dragging ? 'opacity-50' : ''}
         ${busy ? 'opacity-60' : ''}
-        ${dragEnabled && !editing && !busy ? 'cursor-grab active:cursor-grabbing' : ''}`}
-    >
-      {attention && (
-        <span className={`absolute inset-y-0 left-0 w-[3px] ${STATUS.blocked.rail}`} aria-hidden="true" />
-      )}
+        ${dragEnabled && !editing && !busy && openMenu === null ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      >
+        <span
+          className={`absolute inset-y-0 left-0 w-[3.5px] rounded-l-2xl ${
+            attention ? STATUS.blocked.rail : typeAccent.rail
+          }`}
+          aria-hidden="true"
+        />
 
 
-          {/* Header: what it is and how big. Actions stay out of the resting state. */}
-          <div className="flex items-baseline gap-1.5">
-            <span
-              title={`Priority: ${PRIORITY_LABEL[card.priority]}`}
-              className={`${TYPE.meta} font-bold leading-none shrink-0 ${priorityStyle.text}`}
-            >
-              <span aria-hidden="true">{priorityStyle.mark}</span>
-              <span className="sr-only">Priority {PRIORITY_LABEL[card.priority]}</span>
+        {/* Header: Work type selector, priority, key, due date, points */}
+        <div className="flex items-center gap-1 min-w-0">
+          {canInlineEdit ? (
+            <div className="relative">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setOpenMenu((m) => (m === 'type' ? null : 'type'))}
+                aria-haspopup="listbox"
+                aria-expanded={openMenu === 'type'}
+                title={`Work type: ${currentWorkType.label}`}
+                className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 border cursor-pointer transition-colors ${
+                  openMenu === 'type'
+                    ? 'border-blue-500 bg-blue-50'
+                    : 'border-transparent hover:border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <WorkTypeIcon icon={currentWorkType.icon} color={currentWorkType.color} size={13} />
+                <FiChevronDown size={10} className="text-slate-400" aria-hidden="true" />
+              </button>
+
+              {openMenu === 'type' && (
+                <div
+                  role="listbox"
+                  aria-label={`Change work type for ${card.taskKey}`}
+                  className="absolute left-0 top-full mt-1 z-40 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+                >
+                  {enabledTypes.map((item) => {
+                    const active = item.id.toUpperCase() === currentWorkType.id.toUpperCase();
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          setOpenMenu(null);
+                          if (!active) {
+                            void onQuickUpdate(
+                              card,
+                              { workType: item.id },
+                              `${card.taskKey} type set to ${item.label}`
+                            );
+                          }
+                        }}
+                        className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs cursor-pointer ${
+                          active
+                            ? 'bg-blue-50 text-blue-700 font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <WorkTypeIcon icon={item.icon} color={item.color} size={14} />
+                        <span className="truncate">{item.label}</span>
+                        {active && <Check size={12} className="ml-auto text-blue-600" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                  <div className="my-1 border-t border-slate-200" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onOpenManageWorkTypes();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Settings2 size={13} className="text-slate-400" aria-hidden="true" />
+                    <span>Manage work types</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <WorkTypeBadge workType={card.workType} workTypes={workTypes} />
+          )}
+
+          <span
+            title={`Priority: ${PRIORITY_LABEL[card.priority]}`}
+            className={`${TYPE.meta} font-bold leading-none shrink-0 ${priorityStyle.text}`}
+          >
+            <span aria-hidden="true">{priorityStyle.mark}</span>
+            <span className="sr-only">Priority {PRIORITY_LABEL[card.priority]}</span>
+          </span>
+
+          <span className={`${TYPE.code} text-slate-400 truncate min-w-0`}>{card.taskKey}</span>
+          {card.userStoryId && (
+            <span className="text-[10px] font-semibold px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+              {card.userStoryId}
             </span>
+          )}
 
-            <span className={`${TYPE.code} text-slate-400 whitespace-nowrap`}>{card.taskKey}</span>
-
-            {/*
+          {/*
               Due date and points share the header's spare room, and both step
               aside for the hover actions. Three items in the footer squeezed the
               column name, and the column name has to stay fully readable.
             */}
-            <span
-              className="ml-auto flex items-baseline gap-2 shrink-0 transition-opacity
+          <span
+            className="ml-auto flex items-center gap-1 shrink-0 transition-opacity
                 group-hover:opacity-0 group-focus-within:opacity-0"
-            >
-              {card.subtaskCount !== undefined && card.subtaskCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onDetailOpen}
-                  className={`${TYPE.meta} inline-flex items-center gap-0.5 font-semibold rounded px-1 py-0.5 cursor-pointer ${
-                    card.completedSubtaskCount === card.subtaskCount
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                      : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
+          >
+            {card.subtaskCount !== undefined && card.subtaskCount > 0 && (
+              <button
+                type="button"
+                onClick={onDetailOpen}
+                className={`text-[10px] inline-flex items-center gap-0.5 font-semibold rounded px-1 py-0.5 cursor-pointer ${card.completedSubtaskCount === card.subtaskCount
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                    : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
                   }`}
-                  title={`${card.completedSubtaskCount ?? 0} of ${card.subtaskCount} sub-tasks completed — click to view`}
-                >
-                  <FiCheckSquare size={10} aria-hidden="true" />
-                  {card.completedSubtaskCount ?? 0}/{card.subtaskCount}
-                </button>
-              )}
+                title={`${card.completedSubtaskCount ?? 0} of ${card.subtaskCount} sub-tasks completed — click to view`}
+              >
+                <FiCheckSquare size={9} aria-hidden="true" />
+                {card.completedSubtaskCount ?? 0}/{card.subtaskCount}
+              </button>
+            )}
 
-              {card.dueDate && (
-                <span
-                  className={`${TYPE.meta} whitespace-nowrap
+            {card.dueDate && (
+              <span
+                className={`text-[10px] whitespace-nowrap
                     ${card.overdue ? `${STATUS.blocked.text} font-medium` : 'text-slate-400'}`}
-                >
-                  {card.overdue && (
-                    <FiAlertTriangle size={11} aria-hidden="true" className="inline mr-0.5 -mt-px" />
-                  )}
-                  {formatDue(card.dueDate)}
-                  <span className="sr-only">{card.overdue ? ' — overdue' : ' — due date'}</span>
-                </span>
-              )}
-
-              <span className={`${TYPE.meta} text-slate-500 tabular-nums`}>
-                {card.storyPoints}
-                <span className="sr-only"> story points</span>
-                <span aria-hidden="true">p</span>
+              >
+                {card.overdue && (
+                  <FiAlertTriangle size={9} aria-hidden="true" className="inline mr-0.5 -mt-px" />
+                )}
+                {formatDue(card.dueDate)}
+                <span className="sr-only">{card.overdue ? ' — overdue' : ' — due date'}</span>
               </span>
-            </span>
-          </div>
+            )}
 
+            <span className="text-[10px] text-slate-500 tabular-nums font-medium">
+              {card.storyPoints}
+              <span className="sr-only"> story points</span>
+              <span aria-hidden="true">p</span>
+            </span>
+          </span>
+        </div>
+
+        <div className="min-w-0 flex-1 flex flex-col justify-center py-1">
           <p
             onClick={onDetailOpen}
-            className={`${TYPE.body} font-medium text-slate-900 leading-snug mt-1 break-words cursor-pointer hover:text-emerald-700 transition-colors`}
+            title={card.title}
+            className={`${TYPE.body} font-medium text-slate-900 leading-snug line-clamp-2 break-words cursor-pointer hover:text-emerald-700 transition-colors`}
           >
             {card.title}
           </p>
 
           {card.labels.length > 0 && (
-            <ul className="flex flex-wrap gap-1 mt-2">
-              {card.labels.map((chip) => (
-                <li key={chip} className={`${TYPE.meta} ${labelChip(chip)} leading-none py-1`}>
+            <ul className="flex items-center gap-1 mt-1.5 overflow-hidden">
+              {card.labels.slice(0, 2).map((chip) => (
+                <li key={chip} className={`text-[10px] ${labelChip(chip)} leading-none py-0.5 truncate max-w-[90px]`}>
                   {chip}
                 </li>
               ))}
+              {card.labels.length > 2 && (
+                <li className="text-[10px] text-slate-400 font-medium shrink-0">+{card.labels.length - 2}</li>
+              )}
             </ul>
           )}
 
           {card.blockedReason && (
-            <p className={`${TYPE.meta} ${STATUS.blocked.text} flex items-start gap-1 mt-2`}>
-              <FiAlertTriangle size={11} aria-hidden="true" className="mt-px shrink-0" />
-              <span className="break-words">{card.blockedReason}</span>
+            <p title={card.blockedReason} className={`text-[11px] ${STATUS.blocked.text} flex items-center gap-1 mt-1 truncate`}>
+              <FiAlertTriangle size={10} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">{card.blockedReason}</span>
             </p>
           )}
+        </div>
 
-          {/* Footer: who, how long, when due, and where it can go next */}
-          <div className="flex items-center gap-2 mt-2.5 pt-2.5 border-t border-slate-100">
+        {/* Footer: interactive assignee, calendar due date, ageing, and move status */}
+        <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 mt-auto">
+          {canInlineEdit ? (
+            <div className="relative flex items-center shrink-0">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setOpenMenu((m) => (m === 'assignee' ? null : 'assignee'))}
+                aria-expanded={openMenu === 'assignee'}
+                title={card.assigneeName ? `${card.assigneeName}${card.assigneeDepartment ? ` • ${card.assigneeDepartment}` : ''} — click to reassign` : 'Unassigned — click to assign'}
+                className="flex items-center rounded-full hover:ring-2 hover:ring-blue-400/50 cursor-pointer transition-all"
+              >
+                <span
+                  className={`w-6 h-6 rounded-full shrink-0 grid place-items-center ${TYPE.code}
+                    font-semibold ${card.assigneeId === null
+                      ? 'bg-slate-50 text-slate-400 border border-dashed border-slate-300'
+                      : 'bg-slate-100 text-slate-600'}`}
+                >
+                  <span aria-hidden="true">{card.assigneeId === null ? '?' : card.assigneeInitials}</span>
+                  <span className="sr-only">{card.assigneeName ?? 'Unassigned'}</span>
+                </span>
+              </button>
+
+              {openMenu === 'assignee' && (
+                <div className="absolute left-0 bottom-full mb-1.5 z-40 w-56 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      if (card.assigneeId !== null) {
+                        void onQuickUpdate(
+                          card,
+                          { unassign: true, assigneeId: null },
+                          `${card.taskKey} unassigned`
+                        );
+                      }
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs cursor-pointer ${
+                      card.assigneeId === null
+                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                        : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-full border border-dashed border-slate-300 grid place-items-center text-[10px] text-slate-400">
+                      ?
+                    </span>
+                    <span>Unassigned</span>
+                  </button>
+                  {members.map((member) => {
+                    const active = member.id === card.assigneeId;
+                    return (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => {
+                          setOpenMenu(null);
+                          if (!active) {
+                            void onQuickUpdate(
+                              card,
+                              { assigneeId: member.id },
+                              `${card.taskKey} assigned to ${member.name ?? member.email}`
+                            );
+                          }
+                        }}
+                        className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs cursor-pointer ${
+                          active ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-700 font-semibold grid place-items-center text-[10px] shrink-0">
+                          {member.initials || member.name?.slice(0, 1) || '?'}
+                        </span>
+                        <span className="truncate">{member.name ?? member.email}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 title={card.assigneeName ? `${card.assigneeName} • ${card.assigneeDepartment || 'General'} (${card.assigneeRole || 'Member'})${card.assigneeEmail ? ` — ${card.assigneeEmail}` : ''}` : 'Unassigned'}
                 className={`w-6 h-6 rounded-full shrink-0 grid place-items-center ${TYPE.code}
-                  font-semibold ${card.assigneeId === null
+                    font-semibold ${card.assigneeId === null
                     ? 'bg-slate-50 text-slate-300 border border-dashed border-slate-300'
                     : 'bg-slate-100 text-slate-600'}`}
               >
@@ -1397,7 +2756,7 @@ const BoardCard: React.FC<{
                 <span className="sr-only">{card.assigneeName ?? 'Unassigned'}</span>
               </span>
               {card.assigneeName && (
-                <div className="flex flex-col min-w-0 max-w-[105px] leading-tight" title={`${card.assigneeName} (${card.assigneeDepartment || ''})`}>
+                <div className="flex flex-col min-w-0 max-w-[90px] leading-tight" title={`${card.assigneeName} (${card.assigneeDepartment || ''})`}>
                   <span className="truncate text-[10px] font-bold text-slate-700">{card.assigneeName}</span>
                   {card.assigneeDepartment && (
                     <span className="truncate text-[8px] font-semibold text-teal-600">{card.assigneeDepartment}</span>
@@ -1405,86 +2764,164 @@ const BoardCard: React.FC<{
                 </div>
               )}
             </div>
+          )}
 
-            {/* Ageing is only worth showing once a card has actually sat somewhere */}
-            {(card.daysInColumn > 0 || card.stuck) && (
-              <span
-                className={`${TYPE.meta} inline-flex items-center gap-1 tabular-nums shrink-0
+          {/* Calendar / Due date picker button directly on card */}
+          {canInlineEdit && (
+            <div className="relative">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setOpenMenu((m) => (m === 'date' ? null : 'date'))}
+                aria-expanded={openMenu === 'date'}
+                title={card.dueDate ? `Due date: ${card.dueDate} — click to change` : 'Set due date'}
+                className={`p-1 rounded-md cursor-pointer transition-colors ${
+                  card.dueDate || openMenu === 'date'
+                    ? 'text-blue-600 bg-blue-50/70 hover:bg-blue-100/70'
+                    : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <FiCalendar size={12} aria-hidden="true" />
+              </button>
+
+              {openMenu === 'date' && (
+                <div className="absolute left-0 bottom-full mb-1.5 z-40 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xl w-52 space-y-2">
+                  <label className={`${TYPE.eyebrow} text-slate-400 block`} htmlFor={`card-due-${card.id}`}>
+                    Due date
+                  </label>
+                  <input
+                    id={`card-due-${card.id}`}
+                    type="date"
+                    value={card.dueDate ?? ''}
+                    onChange={(event) => {
+                      const nextDate = event.target.value;
+                      setOpenMenu(null);
+                      if (nextDate) {
+                        void onQuickUpdate(
+                          card,
+                          { dueDate: nextDate },
+                          `${card.taskKey} due ${nextDate}`
+                        );
+                      } else if (card.dueDate) {
+                        void onQuickUpdate(
+                          card,
+                          { clearDueDate: true },
+                          `${card.taskKey} due date cleared`
+                        );
+                      }
+                    }}
+                    className={`${TYPE.meta} ${FIELD.input} py-1.5`}
+                  />
+                  {card.dueDate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        void onQuickUpdate(
+                          card,
+                          { clearDueDate: true },
+                          `${card.taskKey} due date cleared`
+                        );
+                      }}
+                      className="text-xs text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Clear due date
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Ageing is only worth showing once a card has actually sat somewhere */}
+          {(card.daysInColumn > 0 || card.stuck) && (
+            <span
+              className={`${TYPE.meta} inline-flex items-center gap-1 tabular-nums shrink-0
                   whitespace-nowrap
                   ${card.stuck ? `${STATUS.blocked.text} font-medium` : 'text-slate-400'}`}
-              >
-                <FiClock size={11} aria-hidden="true" />
-                {card.daysInColumn}d
-                <span className="sr-only"> in this column</span>
-              </span>
-            )}
+            >
+              <FiClock size={11} aria-hidden="true" />
+              {card.daysInColumn}d
+              <span className="sr-only"> in this column</span>
+            </span>
+          )}
 
-            {/*
+          {/*
               Always visible and never disabled: this is the conforming
               alternative to dragging, so keyboard and touch users must be able
               to reach it at any time. Styled quietly so it does not shout.
             */}
-            <label className="sr-only" htmlFor={`move-${card.id}`}>
-              Move {card.taskKey} to another column
-            </label>
-            <select
-              id={`move-${card.id}`}
-              value={card.status}
-              onChange={(event) => void onMove(card, event.target.value as TaskStatus)}
-              className={`${TYPE.meta} ml-auto shrink-0 cursor-pointer
+          <label className="sr-only" htmlFor={`move-${card.id}`}>
+            Move {card.taskKey} to another column
+          </label>
+          <select
+            id={`move-${card.id}`}
+            value={currentColumnId ?? card.status}
+            onChange={(event) => void onMove(card, event.target.value)}
+            className={`${TYPE.meta} ml-auto shrink-0 cursor-pointer
                 rounded-md border border-transparent bg-transparent py-1 pl-1 pr-0.5
                 text-slate-500 hover:border-slate-200 hover:bg-slate-50
                 focus-visible:outline-2 focus-visible:outline-offset-1
-                focus-visible:outline-emerald-500`}
-            >
-              {TASK_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_LABEL[status]}
-                </option>
-              ))}
-            </select>
-          </div>
+                focus-visible:outline-emerald-500 max-w-[95px] truncate`}
+          >
+            {boardColumns && boardColumns.length > 0
+              ? boardColumns.map((col) => (
+                  <option key={col.id} value={col.id}>
+                    {col.label}
+                  </option>
+                ))
+              : TASK_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABEL[status]}
+                  </option>
+                ))}
+          </select>
+        </div>
 
-          {/*
+        {/*
             Revealed on hover, and on keyboard focus so the icons are reachable
             without a pointer. They overlay the points badge rather than taking
             a permanent row, which is what made every card so tall.
           */}
-          <span
-            className="absolute top-2 right-2 flex items-center gap-0.5 rounded-md bg-white/95
+        <span
+          className="absolute top-2 right-2 flex items-center gap-0.5 rounded-md bg-white/95
               pl-1 opacity-0 transition-opacity group-hover:opacity-100
               group-focus-within:opacity-100"
-          >
-            <IconButton
-              label={`Show sub-tasks, dependencies, files and comments for ${card.taskKey}`}
-              disabled={busy}
-              onClick={onDetailOpen}
-              icon={<FiChevronDown size={13} aria-hidden="true" />}
-            />
-            <IconButton
-              label={`Edit ${card.taskKey}`}
-              disabled={busy}
-              onClick={onEditOpen}
-              icon={<FiEdit2 size={13} aria-hidden="true" />}
-            />
-            <IconButton
-              label={`Clone ${card.taskKey}`}
-              disabled={busy}
-              onClick={() => void onClone(card)}
-              icon={<FiCopy size={13} aria-hidden="true" />}
-            />
-            <IconButton
-              label={`Delete ${card.taskKey}`}
-              disabled={busy}
-              danger
-              onClick={() => void onDelete(card)}
-              icon={<FiTrash2 size={13} aria-hidden="true" />}
-            />
-          </span>
+        >
+          <IconButton
+            label={`Show details for ${card.taskKey}`}
+            disabled={busy}
+            onClick={onDetailOpen}
+            icon={<FiChevronDown size={13} aria-hidden="true" />}
+          />
+          {card.id > 0 && (
+            <>
+              <IconButton
+                label={`Edit ${card.taskKey}`}
+                disabled={busy}
+                onClick={onEditOpen}
+                icon={<FiEdit2 size={13} aria-hidden="true" />}
+              />
+              <IconButton
+                label={`Clone ${card.taskKey}`}
+                disabled={busy}
+                onClick={() => void onClone(card)}
+                icon={<FiCopy size={13} aria-hidden="true" />}
+              />
+              <IconButton
+                label={`Delete ${card.taskKey}`}
+                disabled={busy}
+                danger
+                onClick={() => void onDelete(card)}
+                icon={<FiTrash2 size={13} aria-hidden="true" />}
+              />
+            </>
+          )}
+        </span>
 
-    </li>
-  );
-};
+      </li>
+    );
+  };
 
 const IconButton: React.FC<{
   label: string;
@@ -1512,12 +2949,13 @@ const TaskForm: React.FC<{
   idPrefix: string;
   initial: TaskDraft;
   members: Member[];
+  workTypes: WorkTypeItem[];
   saving: boolean;
   submitLabel: string;
   showStatus?: boolean;
   onCancel: () => void;
   onSubmit: (draft: TaskDraft) => Promise<void>;
-}> = ({ idPrefix, initial, members, saving, submitLabel, showStatus, onCancel, onSubmit }) => {
+}> = ({ idPrefix, initial, members, workTypes, saving, submitLabel, showStatus, onCancel, onSubmit }) => {
   const [draft, setDraft] = useState<TaskDraft>(initial);
   const [invalid, setInvalid] = useState('');
   const [assigneeSearch, setAssigneeSearch] = useState('');
@@ -1572,6 +3010,20 @@ const TaskForm: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label className={labelClass} htmlFor={`${idPrefix}-worktype`}>Work type</label>
+          <select
+            id={`${idPrefix}-worktype`}
+            value={draft.workType}
+            onChange={(event) => set('workType', event.target.value)}
+            className={`${TYPE.body} ${FIELD.select} w-full py-2`}
+          >
+            {workTypes.filter((w) => w.enabled).map((wt) => (
+              <option key={wt.id} value={wt.id}>{wt.label}</option>
+            ))}
+          </select>
+        </div>
+
         <div>
           <label className={labelClass} htmlFor={`${idPrefix}-priority`}>Priority</label>
           <select
@@ -1721,7 +3173,7 @@ const TaskForm: React.FC<{
  * (e.g. rename "In progress" to "Development") and set its WIP limit.
  */
 const ColumnSettingsDialog: React.FC<{
-  column: BoardColumn;
+  column: BoardColumn & { id: string; custom?: boolean };
   currentLabel: string;
   wipBusy: boolean;
   onCancel: () => void;
@@ -1781,7 +3233,10 @@ const ColumnSettingsDialog: React.FC<{
           <div>
             <h3 className={`${TYPE.title} text-slate-900`}>Column & Status Settings</h3>
             <p className={`${TYPE.meta} text-slate-500`}>
-              Customize status name and WIP limit for <span className="font-semibold text-slate-700">{STATUS_LABEL[column.status]}</span>
+              Customize status name and WIP limit for{' '}
+              <span className="font-semibold text-slate-700">
+                {column.custom ? column.label : STATUS_LABEL[column.status]}
+              </span>
             </p>
           </div>
           <button

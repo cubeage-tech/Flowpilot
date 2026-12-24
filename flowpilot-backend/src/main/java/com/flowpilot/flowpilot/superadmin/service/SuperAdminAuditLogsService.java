@@ -66,8 +66,9 @@ public class SuperAdminAuditLogsService {
                     entityId,
                     currentIpAddress()
             );
-        } catch (Exception ignored) {
-            // Login must still succeed if audit recording is unavailable.
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(SuperAdminAuditLogsService.class)
+                    .warn("Audit login log write failed for {}: {}", userName, ex.getMessage());
         }
     }
 
@@ -106,8 +107,9 @@ public class SuperAdminAuditLogsService {
                     entityId,
                     currentIpAddress()
             );
-        } catch (Exception ignored) {
-            // Time log / user action should still succeed if audit write fails.
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(SuperAdminAuditLogsService.class)
+                    .warn("Audit log write failed for action {}: {}", action, ex.getMessage());
         }
     }
 

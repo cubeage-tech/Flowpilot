@@ -94,4 +94,15 @@ public interface ScrumTaskRepository
     List<ScrumTask> findByAssigneeIdOrderByStatusAscTaskKeyAsc(Long assigneeId);
 
     List<ScrumTask> findByAssigneeEmailIgnoreCase(String email);
+
+    @Query("""
+        SELECT t FROM ScrumTask t
+        LEFT JOIN FETCH t.sprint
+        LEFT JOIN FETCH t.assignee
+        ORDER BY t.createdAt DESC
+    """)
+    List<ScrumTask> findAllWithSprintAndAssigneeOrderByCreatedAtDesc();
+
+    @Query("SELECT t.taskKey FROM ScrumTask t")
+    List<String> findAllTaskKeys();
 }

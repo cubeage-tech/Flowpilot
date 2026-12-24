@@ -10,6 +10,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -24,7 +25,10 @@ import jakarta.persistence.Table;
  * lazy-loading surprises for no gain.
  */
 @Entity
-@Table(name = "scrum_comments")
+@Table(name = "scrum_comments", indexes = {
+    @Index(name = "idx_scrum_comment_task_id", columnList = "task_id"),
+    @Index(name = "idx_scrum_comment_created_at", columnList = "created_at")
+})
 public class ScrumComment {
 
     @Id

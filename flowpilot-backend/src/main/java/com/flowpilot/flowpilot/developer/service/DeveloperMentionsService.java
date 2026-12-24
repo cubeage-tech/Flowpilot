@@ -16,7 +16,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -28,9 +29,23 @@ public class DeveloperMentionsService {
 
     @SuppressWarnings("null")
     public List<DeveloperMentionDto> getAllMentions() {
+        List<QABugReport> bugs = qaBugRepository.findAll();
+        if (bugs.isEmpty()) {
+            return List.of();
+        }
 
-        return qaBugRepository.findAll()
-                .stream()
+        Map<Long, PMProject> projectsById = projectsRepository.findAll().stream()
+                .collect(Collectors.toMap(PMProject::getId, p -> p, (a, b) -> a));
+
+        Map<Long, List<QABugReplyDto>> repliesByBugId = bugReplyRepository.findAll().stream()
+                .filter(r -> r.getQaBugReportId() != null)
+                .sorted(Comparator.comparing(QABugReply::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .collect(Collectors.groupingBy(
+                        QABugReply::getQaBugReportId,
+                        Collectors.mapping(this::toReplyDto, Collectors.toList())
+                ));
+
+        return bugs.stream()
                 .sorted(
                         Comparator.comparing(
                                 QABugReport::getCreatedAt,
@@ -39,7 +54,7 @@ public class DeveloperMentionsService {
                                 )
                         )
                 )
-                .map(this::convertBugToMention)
+                .map(bug -> convertBugToMention(bug, projectsById, repliesByBugId))
                 .toList();
     }
 
@@ -76,7 +91,9 @@ public class DeveloperMentionsService {
     }
 
     private DeveloperMentionDto convertBugToMention(
-            QABugReport bug
+            QABugReport bug,
+            Map<Long, PMProject> projectsById,
+            Map<Long, List<QABugReplyDto>> repliesByBugId
     ) {
         String task = bug.getLinkedTaskId();
         if (task == null || task.isBlank()) {
@@ -85,17 +102,13 @@ public class DeveloperMentionsService {
 
         String projectName = "General Project";
         if (bug.getProjectId() != null) {
-            Optional<PMProject> pOpt = projectsRepository.findById(bug.getProjectId());
-            if (pOpt.isPresent()) {
-                PMProject p = pOpt.get();
+            PMProject p = projectsById.get(bug.getProjectId());
+            if (p != null) {
                 projectName = p.getProjectCode() + " - " + p.getProjectName();
             }
         }
 
-        List<QABugReplyDto> replies = bugReplyRepository.findByQaBugReportIdOrderByCreatedAtAsc(bug.getId())
-                .stream()
-                .map(this::toReplyDto)
-                .toList();
+        List<QABugReplyDto> replies = repliesByBugId.getOrDefault(bug.getId(), List.of());
 
         String initials = "QA";
         String createdByName = bug.getCreatedBy();

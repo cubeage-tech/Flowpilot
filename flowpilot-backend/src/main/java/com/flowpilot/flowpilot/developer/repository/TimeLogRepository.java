@@ -16,6 +16,8 @@ public interface TimeLogRepository
     // Get all time logs, newest first
     List<DeveloperTimeLog> findAllByOrderByLogDateDescCreatedAtDesc();
 
+    List<DeveloperTimeLog> findByUserIdOrderByLogDateDescCreatedAtDesc(Long userId);
+
 
     // Calculate total hours between two dates
     @Query("""
@@ -25,6 +27,19 @@ public interface TimeLogRepository
           AND t.logDate < :endDate
     """)
     BigDecimal getTotalHoursForWeek(
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(t.hours), 0)
+        FROM DeveloperTimeLog t
+        WHERE t.userId = :userId
+          AND t.logDate >= :startDate
+          AND t.logDate < :endDate
+    """)
+    BigDecimal getTotalHoursForWeekByUser(
+            @Param("userId") Long userId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate
     );

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { apiUrl } from '../../config/api';
+import { getAuthToken } from '../../utils/auth';
 import {
   Eye,
   X,
@@ -85,19 +86,9 @@ interface ReportDto {
 
 const REPORTS_API = apiUrl('/api/viewer/reports');
 
-function getAuthToken(): string | null {
-  const keys = ['token', 'accessToken', 'jwtToken', 'authToken'];
-  for (const key of keys) {
-    const local = localStorage.getItem(key);
-    if (local) return local;
-    const session = sessionStorage.getItem(key);
-    if (session) return session;
-  }
-  return null;
-}
-
 export const ViewerReports: React.FC = () => {
   const [reportData, setReportData] = useState<ReportDto | null>(null);
+  const hasDataRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -120,6 +111,7 @@ export const ViewerReports: React.FC = () => {
 
       if (response.ok) {
         const result: ReportDto = await response.json();
+        hasDataRef.current = true;
         setReportData(result);
         setLastSync(new Date());
       } else {
@@ -127,14 +119,14 @@ export const ViewerReports: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Error loading reports:', err);
-      if (!reportData) {
+      if (!hasDataRef.current) {
         setError(err instanceof Error ? err.message : 'Unable to connect to reports API');
       }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [reportData]);
+  }, []);
 
   useEffect(() => {
     fetchReports();
@@ -490,7 +482,7 @@ export const ViewerReports: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Departments Active:</span>
-                <strong className="text-teal-600">{Object.keys(resources?.departmentDistribution ?? {}).length || 4}</strong>
+                <strong className="text-teal-600">{Object.keys(resources?.departmentDistribution ?? {}).length}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Total Headcount:</span>

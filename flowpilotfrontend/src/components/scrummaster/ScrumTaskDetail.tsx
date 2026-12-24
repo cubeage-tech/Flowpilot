@@ -4,22 +4,25 @@ import { TYPE, STATUS, FIELD } from './scrumUI';
 import { ScrumTaskComments } from './ScrumTaskComments';
 import {
   addDependency,
-  attachmentUrl,
   createSubtask,
   deleteAttachment,
   deleteSubtask,
+  downloadAttachment,
   fetchAttachments,
   fetchDependencies,
   fetchSubtasks,
   removeDependency,
   toggleSubtask,
+  updateSubtask,
   uploadAttachment,
+  BOARD_COLUMNS,
   STATUS_LABEL,
   type Attachment,
   type Card,
   type Dependencies,
   type Member,
-  type Subtask
+  type Subtask,
+  type TaskStatus
 } from './scrumApi';
 
 /** Bytes as something a person can read: 1.4 MB rather than 1468006. */
@@ -49,6 +52,7 @@ export const ScrumTaskDetail: React.FC<Props> = ({ card, members, siblings, onSu
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [newSubtaskAssigneeId, setNewSubtaskAssigneeId] = useState('');
+  const [newSubtaskStatus, setNewSubtaskStatus] = useState<TaskStatus>('TODO');
   const [subtaskAssigneeSearch, setSubtaskAssigneeSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -173,14 +177,57 @@ export const ScrumTaskDetail: React.FC<Props> = ({ card, members, siblings, onSu
                   {st.title}
                 </span>
 
-                {st.assigneeName && (
-                  <span
-                    className={`${TYPE.code} px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0`}
-                    title={`Assigned to ${st.assigneeName}`}
-                  >
-                    {st.assigneeInitials}
-                  </span>
-                )}
+                <label className="sr-only" htmlFor={`subtask-status-${st.id}`}>
+                  Status for {st.title}
+                </label>
+                <select
+                  id={`subtask-status-${st.id}`}
+                  value={st.status ?? (st.completed ? 'DONE' : 'TODO')}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as TaskStatus;
+                    void run(() => updateSubtask(st.id, { status: nextStatus }));
+                  }}
+                  className={`${TYPE.meta} rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-slate-700 cursor-pointer shrink-0
+                    focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:opacity-50`}
+                >
+                  {BOARD_COLUMNS.map((colStatus) => (
+                    <option key={colStatus} value={colStatus}>
+                      {STATUS_LABEL[colStatus]}
+                    </option>
+                  ))}
+                </select>
+
+                <label className="sr-only" htmlFor={`subtask-assignee-${st.id}`}>
+                  Assignee for {st.title}
+                </label>
+                <select
+                  id={`subtask-assignee-${st.id}`}
+                  value={st.assigneeId === null ? '' : String(st.assigneeId)}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '') {
+                      void run(() => updateSubtask(st.id, { unassign: true, assigneeId: null }));
+                    } else {
+                      void run(() => updateSubtask(st.id, { assigneeId: Number(val) }));
+                    }
+                  }}
+                  title={st.assigneeName ? `Assigned to ${st.assigneeName}` : 'Assign sub-task'}
+                  className={`${TYPE.meta} max-w-[9rem] truncate rounded-md border px-1.5 py-0.5 cursor-pointer transition-colors shrink-0
+                    focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-500 disabled:opacity-50 ${
+                    st.assigneeId === null
+                      ? 'border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-emerald-400 hover:text-slate-700'
+                      : 'border-slate-200 bg-slate-100 text-slate-700 font-medium hover:bg-slate-200/70'
+                  }`}
+                >
+                  <option value="">Unassigned</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name || m.email}
+                    </option>
+                  ))}
+                </select>
 
                 <button
                   type="button"
@@ -204,9 +251,11 @@ export const ScrumTaskDetail: React.FC<Props> = ({ card, members, siblings, onSu
             if (!newSubtaskTitle.trim()) return;
             const title = newSubtaskTitle.trim();
             const assigneeId = newSubtaskAssigneeId ? Number(newSubtaskAssigneeId) : null;
+            const status = newSubtaskStatus;
             setNewSubtaskTitle('');
             setNewSubtaskAssigneeId('');
-            void run(() => createSubtask(card.id, title, assigneeId));
+            setNewSubtaskStatus('TODO');
+            void run(() => createSubtask(card.id, title, assigneeId, status));
           }}
           className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5"
         >
@@ -217,7 +266,19 @@ export const ScrumTaskDetail: React.FC<Props> = ({ card, members, siblings, onSu
             placeholder="Add a sub-task…"
             className={`${TYPE.meta} ${FIELD.input} flex-1 py-1.5`}
           />
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <select
+              aria-label="New sub-task status"
+              value={newSubtaskStatus}
+              onChange={(e) => setNewSubtaskStatus(e.target.value as TaskStatus)}
+              className={`${TYPE.meta} ${FIELD.select} py-1.5`}
+            >
+              {BOARD_COLUMNS.map((colStatus) => (
+                <option key={colStatus} value={colStatus}>
+                  {STATUS_LABEL[colStatus]}
+                </option>
+              ))}
+            </select>
             <input
               type="text"
               placeholder="Search..."
@@ -393,7 +454,7 @@ export const ScrumTaskDetail: React.FC<Props> = ({ card, members, siblings, onSu
                 )}
                 <button
                   type="button"
-                  onClick={() => window.open(attachmentUrl(file), '_blank', 'noopener')}
+                  onClick={() => void run(() => downloadAttachment(file))}
                   aria-label={`Download ${file.fileName}`}
                   className="text-slate-400 hover:text-emerald-600 cursor-pointer shrink-0
                     focus-visible:outline-2 focus-visible:outline-offset-2

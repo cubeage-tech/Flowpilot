@@ -9,6 +9,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class SuperAdminSettingsDto {
 
+    private boolean maintenanceMode;
+
+    private boolean twoFactorAuth;
+
     private boolean automaticSessionTimeout;
 
     private int sessionTimeoutMinutes;
@@ -20,4 +24,20 @@ public class SuperAdminSettingsDto {
     private boolean securityAlerts;
 
     private String notificationEmail;
+
+    public SuperAdminSettingsDto(
+            boolean automaticSessionTimeout,
+            int sessionTimeoutMinutes,
+            int maximumLoginAttempts,
+            boolean emailNotifications,
+            boolean securityAlerts,
+            String notificationEmail
+    ) {
+        this.automaticSessionTimeout = automaticSessionTimeout;
+        this.sessionTimeoutMinutes = sessionTimeoutMinutes;
+        this.maximumLoginAttempts = maximumLoginAttempts;
+        this.emailNotifications = emailNotifications;
+        this.securityAlerts = securityAlerts;
+        this.notificationEmail = notificationEmail;
+    }
 }

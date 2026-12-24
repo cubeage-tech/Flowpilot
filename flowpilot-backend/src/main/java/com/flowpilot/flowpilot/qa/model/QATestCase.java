@@ -5,7 +5,12 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "qa_test_cases")
+@Table(name = "qa_test_cases", indexes = {
+    @Index(name = "idx_qa_tc_scrum_task_id", columnList = "scrum_task_id"),
+    @Index(name = "idx_qa_tc_project_id", columnList = "project_id"),
+    @Index(name = "idx_qa_tc_linked_task", columnList = "linked_task"),
+    @Index(name = "idx_qa_tc_assigned_to", columnList = "assigned_to")
+})
 public class QATestCase {
 
     @Id
