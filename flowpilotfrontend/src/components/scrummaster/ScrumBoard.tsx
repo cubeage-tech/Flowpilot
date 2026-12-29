@@ -452,13 +452,17 @@ export const ScrumBoard: React.FC = () => {
         });
       }
 
+      const mergedCards = rawCards.map((c) => {
+        const mappedType = cardWorkTypeMap[c.id];
+        return mappedType && mappedType !== c.workType ? { ...c, workType: mappedType } : c;
+      });
+
       const visibleCards = workTypeFilter
-        ? rawCards.filter(
+        ? mergedCards.filter(
             (c) =>
-              (cardWorkTypeMap[c.id] ?? c.workType ?? 'TASK').toUpperCase() ===
-              workTypeFilter.toUpperCase()
+              (c.workType ?? 'TASK').toUpperCase() === workTypeFilter.toUpperCase()
           )
-        : rawCards;
+        : mergedCards;
 
       const wipLimit = cfg.custom
         ? (customWipLimits[cfg.id] ?? null)
