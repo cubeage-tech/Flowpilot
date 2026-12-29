@@ -14,7 +14,9 @@ import {
   ExternalLink,
   Clock,
   Sparkles,
+  Upload,
 } from 'lucide-react';
+import { apiUrl } from '../../config/api';
 import {
   fetchProjects,
   fetchSprints,
@@ -30,6 +32,7 @@ import {
   createRequirementDoc,
   updateRequirementDoc,
   deleteRequirementDoc,
+  uploadRequirementFile,
   STATUS_LABEL,
   type Card,
   type Project,
@@ -101,6 +104,8 @@ export const ScrumBacklogs: React.FC = () => {
 
   const [showDocModal, setShowDocModal] = useState(false);
   const [editingDocId, setEditingDocId] = useState<number | null>(null);
+  const [uploadingDocFile, setUploadingDocFile] = useState(false);
+  const [uploadedDocName, setUploadedDocName] = useState('');
   const [docForm, setDocForm] = useState({
     title: '',
     docType: 'PRD (Product Requirements)',
@@ -126,8 +131,9 @@ export const ScrumBacklogs: React.FC = () => {
       setSprints(sprintList);
       setBacklogCards(backlogList);
 
-      // Fetch cards for each sprint
+      // Fetch cards for each sprint and collect unique members in a single pass
       const sprintMap: Record<number, Card[]> = {};
+      const memberMap = new Map<number, Member>();
       await Promise.all(
         sprintList.map(async (s) => {
           try {
@@ -137,18 +143,16 @@ export const ScrumBacklogs: React.FC = () => {
               cardsInSprint.push(...col.cards.filter((c) => c.id > 0))
             );
             sprintMap[s.id] = cardsInSprint;
-            if (board.members && board.members.length > 0) {
-              setMembers((prev) => {
-                const combined = [...prev, ...board.members];
-                return Array.from(new Map(combined.map((m) => [m.id, m])).values());
-              });
-            }
+            board.members?.forEach((m) => memberMap.set(m.id, m));
           } catch {
             sprintMap[s.id] = [];
           }
         })
       );
       setSprintCards(sprintMap);
+      if (memberMap.size > 0) {
+        setMembers(Array.from(memberMap.values()));
+      }
 
       // Fetch Requirement Docs
       try {
@@ -384,6 +388,7 @@ export const ScrumBacklogs: React.FC = () => {
 
       setShowDocModal(false);
       setEditingDocId(null);
+      setUploadedDocName('');
       setDocForm({
         title: '',
         docType: 'PRD (Product Requirements)',
@@ -426,22 +431,11 @@ export const ScrumBacklogs: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-6">
-      {/* HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <Layers className="text-emerald-600" size={24} />
-            Backlogs & Requirements
-          </h2>
-          <p className="text-xs text-slate-500">
-            Define requirements, user stories, groom sprint backlogs, and start sprints onto the Scrum Board.
-          </p>
-        </div>
-
-        {loading && (
+      {loading && (
+        <div className="flex justify-end">
           <span className="text-xs text-slate-400 animate-pulse">Syncing backlog data...</span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* SUCCESS / ERROR ALERTS */}
       {success && (
@@ -491,14 +485,6 @@ export const ScrumBacklogs: React.FC = () => {
             >
               <Plus size={14} />
               + Add User Story
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSprintModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm transition"
-            >
-              <Plus size={14} />
-              + New Sprint
             </button>
           </div>
         </div>
@@ -592,8 +578,109 @@ export const ScrumBacklogs: React.FC = () => {
             </div>
           </div>
 
+          {/* ========================================================
+              PRODUCT BACKLOG (UNASSIGNED USER STORIES)
+          ======================================================== */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                  <span>Product Backlog ({filteredBacklog.length} items)</span>
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  User stories and requirements waiting to be planned into a sprint.
+                </p>
+              </div>
+            </div>
+
+            {filteredBacklog.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-400">
+                No unassigned user stories in product backlog. All work is planned into sprints!
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm overflow-hidden divide-y divide-slate-100">
+                {filteredBacklog.map((story) => (
+                  <div
+                    key={story.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 hover:bg-slate-50/50 transition"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="mt-0.5 rounded bg-amber-50 px-2 py-0.5 text-xs font-extrabold text-amber-800 border border-amber-200">
+                        {story.taskKey}
+                      </span>
+                      <div>
+                        <h5 className="text-xs font-bold text-slate-900">{story.title}</h5>
+                        {story.description && (
+                          <p className="mt-1 text-[11px] text-slate-500 line-clamp-2">
+                            {story.description}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
+                          <span
+                            className={`rounded px-1.5 py-0.2 font-bold ${
+                              story.priority === 'HIGHEST'
+                                ? 'bg-red-50 text-red-600'
+                                : story.priority === 'HIGH'
+                                ? 'bg-orange-50 text-orange-600'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {story.priority}
+                          </span>
+                          <span>•</span>
+                          <span className="font-semibold text-slate-700">{story.storyPoints ?? 0} pts</span>
+                          {story.dueDate && (
+                            <>
+                              <span>•</span>
+                              <span>Due {story.dueDate}</span>
+                            </>
+                          )}
+                          {story.assigneeName && (
+                            <>
+                              <span>•</span>
+                              <span>Assigned to {story.assigneeName}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ASSIGN TO SPRINT SELECTOR */}
+                    <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            void handleAssignToSprint(story.id, Number(e.target.value));
+                          }
+                        }}
+                        className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 outline-none hover:bg-white focus:border-emerald-500"
+                      >
+                        <option value="" disabled>Move to Sprint…</option>
+                        {sprints.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.status})
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTask(story.id)}
+                        className="rounded p-1 text-slate-400 hover:text-rose-600"
+                        title="Delete story"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* SPRINT SECTIONS (CATEGORIZED BACKLOG AS PER SPRINT) */}
-          <div className="space-y-4">
+          <div className="space-y-4 pt-3">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-2">
               <span>Sprints Backlog ({sprints.length})</span>
               <span className="text-[11px] font-normal text-slate-400">
@@ -691,7 +778,7 @@ export const ScrumBacklogs: React.FC = () => {
                     <div className="divide-y divide-slate-100">
                       {tasksInSprint.length === 0 ? (
                         <div className="p-4 text-center text-xs text-slate-400">
-                          Sprint is empty. Add tasks or pull stories from the Product Backlog below.
+                          Sprint is empty. Add tasks or pull stories from the Product Backlog above.
                         </div>
                       ) : (
                         tasksInSprint.map((task) => (
@@ -752,119 +839,6 @@ export const ScrumBacklogs: React.FC = () => {
                   </div>
                 );
               })
-            )}
-          </div>
-
-          {/* ========================================================
-              PRODUCT BACKLOG (UNASSIGNED USER STORIES)
-          ======================================================== */}
-          <div className="space-y-3 pt-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-2">
-                  <span>Product Backlog ({filteredBacklog.length} items)</span>
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  User stories and requirements waiting to be planned into a sprint.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setTargetSprintId('');
-                  setShowStoryModal(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600 shadow-sm"
-              >
-                <Plus size={14} />
-                + Add User Story
-              </button>
-            </div>
-
-            {filteredBacklog.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-400">
-                No unassigned user stories in product backlog. All work is planned into sprints!
-              </div>
-            ) : (
-              <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm overflow-hidden divide-y divide-slate-100">
-                {filteredBacklog.map((story) => (
-                  <div
-                    key={story.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 hover:bg-slate-50/50 transition"
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span className="mt-0.5 rounded bg-amber-50 px-2 py-0.5 text-xs font-extrabold text-amber-800 border border-amber-200">
-                        {story.taskKey}
-                      </span>
-                      <div>
-                        <h5 className="text-xs font-bold text-slate-900">{story.title}</h5>
-                        {story.description && (
-                          <p className="mt-1 text-[11px] text-slate-500 line-clamp-2">
-                            {story.description}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
-                          <span
-                            className={`rounded px-1.5 py-0.2 font-bold ${
-                              story.priority === 'HIGHEST'
-                                ? 'bg-red-50 text-red-600'
-                                : story.priority === 'HIGH'
-                                ? 'bg-orange-50 text-orange-600'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {story.priority}
-                          </span>
-                          <span>•</span>
-                          <span className="font-semibold text-slate-700">{story.storyPoints ?? 0} pts</span>
-                          {story.dueDate && (
-                            <>
-                              <span>•</span>
-                              <span>Due {story.dueDate}</span>
-                            </>
-                          )}
-                          {story.assigneeName && (
-                            <>
-                              <span>•</span>
-                              <span>Assigned to {story.assigneeName}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* ASSIGN TO SPRINT SELECTOR */}
-                    <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                      <select
-                        defaultValue=""
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            void handleAssignToSprint(story.id, Number(e.target.value));
-                          }
-                        }}
-                        className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 outline-none hover:bg-white focus:border-emerald-500"
-                      >
-                        <option value="" disabled>Move to Sprint…</option>
-                        {sprints.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} ({s.status})
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTask(story.id)}
-                        className="rounded p-1 text-slate-400 hover:text-rose-600"
-                        title="Delete story"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
             )}
           </div>
         </div>
@@ -959,12 +933,12 @@ export const ScrumBacklogs: React.FC = () => {
 
                     {doc.fileUrl && (
                       <a
-                        href={doc.fileUrl}
+                        href={doc.fileUrl.startsWith('/') ? apiUrl(doc.fileUrl) : doc.fileUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:underline"
                       >
-                        <ExternalLink size={12} /> View Attached Spec / URL
+                        <ExternalLink size={12} /> View Attached Spec / Document
                       </a>
                     )}
                   </div>
@@ -1387,11 +1361,49 @@ export const ScrumBacklogs: React.FC = () => {
 
               <div>
                 <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                  Upload Document (Optional)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer transition">
+                    <Upload size={13} aria-hidden="true" />
+                    <span>{uploadingDocFile ? 'Uploading…' : 'Choose file to upload'}</span>
+                    <input
+                      type="file"
+                      className="sr-only"
+                      disabled={uploadingDocFile}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingDocFile(true);
+                        setError('');
+                        try {
+                          const res = await uploadRequirementFile(file);
+                          setDocForm((prev) => ({ ...prev, fileUrl: res.fileUrl }));
+                          setUploadedDocName(res.fileName);
+                        } catch (err: any) {
+                          setError(err?.message || 'Failed to upload document');
+                        } finally {
+                          setUploadingDocFile(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {uploadedDocName && (
+                    <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5 truncate max-w-[220px]">
+                      Uploaded: {uploadedDocName}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-600">
                   External Specification Link / Attachment URL (Optional)
                 </label>
                 <input
-                  type="url"
-                  placeholder="https://docs.google.com/document/d/... or Figma URL"
+                  type="text"
+                  placeholder="https://docs.google.com/document/d/... or uploaded file path"
                   value={docForm.fileUrl}
                   onChange={(e) => setDocForm({ ...docForm, fileUrl: e.target.value })}
                   className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-500"

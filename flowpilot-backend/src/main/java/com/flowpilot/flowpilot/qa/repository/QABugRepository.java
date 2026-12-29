@@ -16,4 +16,8 @@ public interface QABugRepository
     List<QABugReport> findByCreatedByIgnoreCase(
             String createdBy
     );
+
+    List<QABugReport> findByProjectIdOrProjectIdIsNull(
+            Long projectId
+    );
 }

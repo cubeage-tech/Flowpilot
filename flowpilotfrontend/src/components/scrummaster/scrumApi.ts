@@ -891,5 +891,25 @@ export const updateRequirementDoc = (id: number, body: Partial<RequirementDoc>) 
 export const deleteRequirementDoc = (id: number) =>
   request<void>(`/requirements/${id}`, { method: 'DELETE' });
 
+export const uploadRequirementFile = async (
+  file: File
+): Promise<{ fileName: string; fileUrl: string }> => {
+  const token = localStorage.getItem('token');
+  const form = new FormData();
+  form.append('file', file);
+
+  const response = await fetch(`${BASE_URL}/requirements/upload`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+
+  return (await response.json()) as { fileName: string; fileUrl: string };
+};
+
 
 
