@@ -112,9 +112,6 @@ const useDragEnabled = (): boolean => {
  * There is no separate `blocked` flag on a card: a card is blocked when it sits
  * in the BLOCKED column or still carries the reason it was blocked for.
  */
-const needsAttention = (card: Card): boolean =>
-  card.stuck || card.status === 'BLOCKED' || card.blockedReason !== null;
-
 /** Numbers live in the draft as strings so a half-typed field is not NaN. */
 interface TaskDraft {
   title: string;
@@ -2469,7 +2466,6 @@ const BoardCard: React.FC<{
   onOpenManageWorkTypes,
   onRefresh: _onRefresh,
 }) => {
-    const attention = needsAttention(card);
     const priorityStyle = PRIORITY_STYLE[card.priority];
     const [openMenu, setOpenMenu] = useState<'type' | 'date' | 'assignee' | null>(null);
     const cardRef = useRef<HTMLLIElement>(null);
@@ -2492,6 +2488,7 @@ const BoardCard: React.FC<{
       };
     }, [openMenu]);
 
+    const isBlocked = card.status === 'BLOCKED';
     const enabledTypes = workTypes.filter((w) => w.enabled);
     const currentWorkType = resolveWorkType(card.workType, workTypes);
     const typeAccent = WORK_TYPE_CARD_ACCENT[currentWorkType.color] ?? WORK_TYPE_CARD_ACCENT.blue;
@@ -2506,14 +2503,14 @@ const BoardCard: React.FC<{
         className={`group relative overflow-visible ${SURFACE.card} p-3 h-[154px] flex flex-col justify-between
         transition-shadow hover:shadow-sm
         ${openMenu !== null ? 'z-30 ring-2 ring-blue-500/30' : ''}
-        ${attention ? 'border-rose-500/35' : typeAccent.border}
+        ${isBlocked ? 'border-rose-500/35' : typeAccent.border}
         ${dragging ? 'opacity-50' : ''}
         ${busy ? 'opacity-60' : ''}
         ${dragEnabled && !editing && !busy && openMenu === null ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
         <span
           className={`absolute inset-y-0 left-0 w-[3.5px] rounded-l-2xl ${
-            attention ? STATUS.blocked.rail : typeAccent.rail
+            isBlocked ? STATUS.blocked.rail : typeAccent.rail
           }`}
           aria-hidden="true"
         />
