@@ -39,6 +39,8 @@ export const ROUTE_PATHS = {
   LANDING: '/',
   LOGIN: '/login',
   DASHBOARD: '/dashboard',
+  DOCS: '/docs',
+  ABOUT: '/about',
 } as const;
 
 export const ROLE_DASHBOARD_PATHS: Record<UserRole, string> = {

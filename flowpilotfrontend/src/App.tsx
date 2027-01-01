@@ -33,6 +33,8 @@ import {
 // Code-split to drastically speed up initial page load
 // ============================================
 const DemoModal = lazy(() => import('./components/DemoModal').then(m => ({ default: m.DemoModal })));
+const DocsPage = lazy(() => import('./components/DocsPage').then(m => ({ default: m.DocsPage })));
+const AboutPage = lazy(() => import('./components/AboutPage').then(m => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('./components/common/LoginPage').then(m => ({ default: m.LoginPage })));
 const ResetPasswordPage = lazy(() => import('./components/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
 const SuperAdminLayout = lazy(() => import('./components/superadmin/SuperAdminLayout').then(m => ({ default: m.SuperAdminLayout })));
@@ -167,6 +169,8 @@ export function App() {
   return (
     <Routes>
       <Route path={ROUTE_PATHS.LANDING} element={<LandingPage />} />
+      <Route path={ROUTE_PATHS.DOCS} element={<Suspense fallback={<PageLoadingFallback />}><DocsPage /></Suspense>} />
+      <Route path={ROUTE_PATHS.ABOUT} element={<Suspense fallback={<PageLoadingFallback />}><AboutPage /></Suspense>} />
       <Route path={ROUTE_PATHS.LOGIN} element={<LoginRoute />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path={ROUTE_PATHS.DASHBOARD} element={<DashboardRedirect />} />
