@@ -2810,26 +2810,6 @@ const SuperAdminUsers: React.FC = () => {
         </div>
       )}
 
-      {/* ======================================================
-          TOAST ANIMATION
-      ====================================================== */}
-
-      <style>
-        {`
-          @keyframes toastIn {
-            from {
-              opacity: 0;
-              transform: translateY(-10px) translateX(10px);
-            }
-
-            to {
-              opacity: 1;
-              transform: translateY(0) translateX(0);
-            }
-          }
-        `}
-      </style>
-
     </div>
   );
 };

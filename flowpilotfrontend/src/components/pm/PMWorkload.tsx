@@ -1,40 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { apiUrl } from "../../config/api";
+import { useEffect, useMemo, useState } from 'react';
+import { apiUrl } from '../../config/api';
 
-const colorThemes = {
-  teal: {
-    avatarBg: "bg-teal-100",
-    avatarText: "text-teal-600",
-    filled: "bg-teal-400",
-    empty: "bg-teal-50",
-  },
-  violet: {
-    avatarBg: "bg-violet-100",
-    avatarText: "text-violet-600",
-    filled: "bg-violet-400",
-    empty: "bg-violet-50",
-  },
-  amber: {
-    avatarBg: "bg-amber-100",
-    avatarText: "text-amber-600",
-    filled: "bg-amber-500",
-    empty: "bg-amber-50",
-  },
-  green: {
-    avatarBg: "bg-green-100",
-    avatarText: "text-green-600",
-    filled: "bg-green-500",
-    empty: "bg-green-50",
-  },
-  red: {
-    avatarBg: "bg-rose-100",
-    avatarText: "text-rose-600",
-    filled: "bg-rose-500",
-    empty: "bg-rose-50",
-  },
+const COLOR_THEMES = {
+  teal: { avatarBg: 'bg-teal-100', avatarText: 'text-teal-600', filled: 'bg-teal-400', empty: 'bg-teal-50' },
+  violet: { avatarBg: 'bg-violet-100', avatarText: 'text-violet-600', filled: 'bg-violet-400', empty: 'bg-violet-50' },
+  amber: { avatarBg: 'bg-amber-100', avatarText: 'text-amber-600', filled: 'bg-amber-500', empty: 'bg-amber-50' },
+  green: { avatarBg: 'bg-green-100', avatarText: 'text-green-600', filled: 'bg-green-500', empty: 'bg-green-50' },
+  red: { avatarBg: 'bg-rose-100', avatarText: 'text-rose-600', filled: 'bg-rose-500', empty: 'bg-rose-50' },
 };
 
-type ThemeKey = keyof typeof colorThemes;
+type ThemeKey = keyof typeof COLOR_THEMES;
+const THEME_KEYS = Object.keys(COLOR_THEMES) as ThemeKey[];
 
 interface Task {
   id: number;
@@ -46,9 +22,6 @@ interface Task {
   assigneeId: number | null;
   assigneeName: string | null;
   assigneeRole: string | null;
-  createdAt: string;
-  completedAt: string | null;
-  actualHours: number | null;
 }
 
 interface TeamMember {
@@ -61,301 +34,123 @@ interface TeamMember {
   theme: ThemeKey;
 }
 
-const API_URL = apiUrl("/api/pm/analytics/tasks");
+const API_URL = apiUrl('/api/pm/analytics/tasks');
 
-function getInitials(name: string) {
-  if (!name) return "U";
-
+const getInitials = (name: string) => {
+  if (!name) return 'U';
   const parts = name.trim().split(/\s+/);
-
-  if (parts.length === 1) {
-    return parts[0].substring(0, 2).toUpperCase();
-  }
-
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function TeamWorkloadBar({
-  done,
-  assigned,
-  theme,
-}: {
-  done: number;
-  assigned: number;
-  theme: { filled: string; empty: string };
-}) {
-  const segments = Array.from(
-    { length: Math.max(assigned, 1) },
-    (_, i) => i < done
-  );
-
-  return (
-    <div className="flex w-full min-w-0 gap-1">
-      {segments.map((isFilled, i) => (
-        <div
-          key={i}
-          className={`h-5 min-w-0 flex-1 rounded-full ${
-            isFilled ? theme.filled : theme.empty
-          }`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function TeamWorkloadRow({
-  initials,
-  name,
-  role,
-  done,
-  assigned,
-  theme: themeKey,
-}: TeamMember) {
-  const theme = colorThemes[themeKey];
-
-  const percent =
-    assigned > 0 ? Math.round((done / assigned) * 100) : 0;
-
-  return (
-    <div className="flex min-w-0 flex-col gap-6 border-b border-slate-50 py-5 last:border-none sm:flex-row sm:items-center sm:gap-4">
-      {/* Avatar + name */}
-      <div className="flex min-w-0 items-center gap-4 sm:w-50 sm:shrink-0">
-        <div
-          className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${theme.avatarBg} ${theme.avatarText}`}
-        >
-          {initials}
-        </div>
-
-        <div className="min-w-0">
-          <p className="truncate text-medium font-bold text-slate-900">
-            {name}
-          </p>
-
-          <p className="truncate text-xs text-slate-400">
-            {role}
-          </p>
-        </div>
-      </div>
-
-      {/* Bar + caption */}
-      <div className="min-w-0 flex-1">
-        <TeamWorkloadBar
-          done={done}
-          assigned={assigned}
-          theme={theme}
-        />
-
-        <p className="mt-1.5 text-xs text-slate-400">
-          {done} done / {assigned} assigned
-        </p>
-      </div>
-
-      {/* Percent */}
-      <div className="text-right sm:w-24 sm:shrink-0">
-        <p className="text-lg font-bold text-slate-900">
-          {percent}%
-        </p>
-
-        <p className="text-xs text-slate-400">
-          complete
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function TeamWorkloadCard({
-  team,
-  sprintId,
-  loading,
-}: {
-  team: TeamMember[];
-  sprintId: number | null;
-  loading: boolean;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
-      <h2 className="mb-2 text-base font-bold text-slate-900 sm:text-lg">
-        Team Workload —{" "}
-        {sprintId !== null ? `Sprint ${sprintId}` : "No Sprint"}
-      </h2>
-
-      {loading ? (
-        <div className="py-10 text-center text-sm text-slate-400">
-          Loading team workload...
-        </div>
-      ) : team.length === 0 ? (
-        <div className="py-10 text-center text-sm text-slate-400">
-          No assigned tasks found for this sprint.
-        </div>
-      ) : (
-        <div className="min-w-0">
-          {team.map((member) => (
-            <TeamWorkloadRow
-              key={member.id}
-              {...member}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+  return parts.length === 1 ? parts[0].substring(0, 2).toUpperCase() : `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+};
 
 export const PMWorkload = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
   const fetchTasks = async () => {
     try {
-      const token =
-        localStorage.getItem("token") ||
-        localStorage.getItem("jwt") ||
-        localStorage.getItem("accessToken");
-      const response = await fetch(API_URL, {
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+      const token = localStorage.getItem('token') || localStorage.getItem('jwt') || localStorage.getItem('accessToken');
+      const res = await fetch(API_URL, {
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
-
-      if (!response.ok) {
-        throw new Error(
-          `Backend returned ${response.status}`
-        );
-      }
-
-      const data: Task[] = await response.json();
-
-      setTasks(data);
-      setError("");
+      if (!res.ok) throw new Error(`Backend returned ${res.status}`);
+      setTasks(await res.json());
+      setError('');
     } catch (err) {
-      console.error("Failed to fetch workload:", err);
-
-      setError(
-        "Unable to load team workload. Make sure the backend is running."
-      );
+      console.error('Failed to fetch workload:', err);
+      setError('Unable to load team workload. Make sure the backend is running.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    // Initial load
     fetchTasks();
-
-    // Refresh every 10 seconds
-    const interval = setInterval(() => {
-      fetchTasks();
-    }, 10000);
-
+    const interval = setInterval(fetchTasks, 10000);
     return () => clearInterval(interval);
   }, []);
 
-  /*
-   * Find the latest sprint from the real task data.
-   *
-   * Your current database contains Sprint 14,
-   * so this will automatically show:
-   *
-   * Team Workload — Sprint 14
-   */
   const currentSprintId = useMemo(() => {
-    const sprintIds = tasks
-      .map((task) => task.sprintId)
-      .filter(
-        (id): id is number => id !== null
-      );
-
-    if (sprintIds.length === 0) {
-      return null;
-    }
-
-    return Math.max(...sprintIds);
+    const ids = tasks.map((t) => t.sprintId).filter((id): id is number => id !== null);
+    return ids.length > 0 ? Math.max(...ids) : null;
   }, [tasks]);
 
-  /*
-   * Only use tasks belonging to the current sprint.
-   */
-  const currentSprintTasks = useMemo(() => {
-    if (currentSprintId === null) {
-      return [];
-    }
-
-    return tasks.filter(
-      (task) => task.sprintId === currentSprintId
-    );
+  const team = useMemo<TeamMember[]>(() => {
+    if (currentSprintId === null) return [];
+    const map = new Map<number, TeamMember>();
+    tasks
+      .filter((t) => t.sprintId === currentSprintId && t.assigneeId !== null)
+      .forEach((t) => {
+        const id = t.assigneeId!;
+        if (!map.has(id)) {
+          const name = t.assigneeName || `User #${id}`;
+          map.set(id, {
+            id,
+            initials: getInitials(name),
+            name,
+            role: t.assigneeRole || 'Team Member',
+            done: 0,
+            assigned: 0,
+            theme: THEME_KEYS[map.size % THEME_KEYS.length],
+          });
+        }
+        const member = map.get(id)!;
+        member.assigned += 1;
+        if (t.status.toUpperCase() === 'DONE') member.done += 1;
+      });
+    return Array.from(map.values());
   }, [tasks, currentSprintId]);
 
-  /*
-   * Create workload information from real tasks.
-   */
-  const team = useMemo<TeamMember[]>(() => {
-    const memberMap = new Map<number, TeamMember>();
-
-    currentSprintTasks.forEach((task) => {
-      if (task.assigneeId === null) {
-        return;
-      }
-
-      const memberId = task.assigneeId;
-
-      if (!memberMap.has(memberId)) {
-        const name =
-          task.assigneeName ||
-          `User #${memberId}`;
-
-        const themeKeys: ThemeKey[] = [
-          "teal",
-          "violet",
-          "amber",
-          "green",
-          "red",
-        ];
-
-        const theme =
-          themeKeys[memberMap.size % themeKeys.length];
-
-        memberMap.set(memberId, {
-          id: memberId,
-          initials: getInitials(name),
-          name,
-          role: task.assigneeRole || "Team Member",
-          done: 0,
-          assigned: 0,
-          theme,
-        });
-      }
-
-      const member = memberMap.get(memberId)!;
-
-      member.assigned += 1;
-
-      if (task.status.toUpperCase() === "DONE") {
-        member.done += 1;
-      }
-    });
-
-    return Array.from(memberMap.values());
-  }, [currentSprintTasks]);
-
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col bg-slate-50 lg:flex-row">
-      <div className="min-w-0 flex-1">
-        <main className="min-w-0 p-4 sm:p-6 lg:p-8">
-          {error && (
-            <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-              {error}
-            </div>
-          )}
+    <div className="w-full min-w-0 bg-slate-50 p-4 sm:p-6 lg:p-8">
+      {error && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>
+      )}
 
-          <TeamWorkloadCard
-            team={team}
-            sprintId={currentSprintId}
-            loading={loading}
-          />
-        </main>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
+        <h2 className="mb-2 text-base font-bold text-slate-900 sm:text-lg">
+          Team Workload — {currentSprintId !== null ? `Sprint ${currentSprintId}` : 'No Sprint'}
+        </h2>
+
+        {loading ? (
+          <div className="py-10 text-center text-sm text-slate-400">Loading team workload...</div>
+        ) : team.length === 0 ? (
+          <div className="py-10 text-center text-sm text-slate-400">No assigned tasks found for this sprint.</div>
+        ) : (
+          <div className="min-w-0 divide-y divide-slate-50">
+            {team.map((m) => {
+              const theme = COLOR_THEMES[m.theme];
+              const percent = m.assigned > 0 ? Math.round((m.done / m.assigned) * 100) : 0;
+              return (
+                <div key={m.id} className="flex min-w-0 flex-col gap-6 py-5 sm:flex-row sm:items-center sm:gap-4">
+                  <div className="flex min-w-0 items-center gap-4 sm:w-50 sm:shrink-0">
+                    <div className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${theme.avatarBg} ${theme.avatarText}`}>
+                      {m.initials}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-base font-bold text-slate-900">{m.name}</p>
+                      <p className="truncate text-xs text-slate-400">{m.role}</p>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex w-full min-w-0 gap-1">
+                      {Array.from({ length: Math.max(m.assigned, 1) }, (_, i) => (
+                        <div key={i} className={`h-5 min-w-0 flex-1 rounded-full ${i < m.done ? theme.filled : theme.empty}`} />
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-400">{m.done} done / {m.assigned} assigned</p>
+                  </div>
+
+                  <div className="text-right sm:w-24 sm:shrink-0">
+                    <p className="text-lg font-bold text-slate-900">{percent}%</p>
+                    <p className="text-xs text-slate-400">complete</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

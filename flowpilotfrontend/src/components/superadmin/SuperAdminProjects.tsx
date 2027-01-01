@@ -194,27 +194,6 @@ const response = await fetch(
 
   return (
     <div className="w-full min-w-0 overflow-x-hidden">
-      <style>{`
-        .projects-scroll {
-          -webkit-overflow-scrolling: touch;
-          scrollbar-width: thin;
-          scrollbar-color: #cbd5e1 transparent;
-        }
-
-        .projects-scroll::-webkit-scrollbar {
-          height: 6px;
-        }
-
-        .projects-scroll::-webkit-scrollbar-track {
-          background: transparent;
-        }
-
-        .projects-scroll::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
-          border-radius: 999px;
-        }
-      `}</style>
-
       <div className="w-full">
 
         {/* HEADER / REFRESH */}
@@ -318,15 +297,15 @@ const response = await fetch(
               <table className="w-full min-w-[1260px] border-collapse">
 
                 <colgroup>
-                  <col style={{ width: '8%' }} />
-                  <col style={{ width: '17%' }} />
-                  <col style={{ width: '15%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '9%' }} />
-                  <col style={{ width: '7%' }} />
+                  <col className="w-[8%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[7%]" />
                 </colgroup>
 
                 <thead>
